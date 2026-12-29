@@ -75,13 +75,15 @@ ul{list-style:none;margin:0;padding:0}
 #newsy img{flex:none;width:clamp(96px,22vw,168px);aspect-ratio:16/10;object-fit:cover;border-radius:4px;background:var(--pole)}
 #newsy a{color:inherit;font-weight:600;text-decoration-color:var(--czerwony);text-underline-offset:3px}
 #newsy.krotko li>div>a{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+#newsy li>div>a{font-size:1.25rem;line-height:1.3;text-decoration-thickness:1.5px}#newsy li>div>.cichy{margin-top:.35rem}
+@media(min-width:621px){#newsy li>div>a{font-size:1.375rem}}
 #newsy.kafelki{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(160px,45%),1fr));gap:1.2rem .8rem;margin-top:.8rem}
 #newsy.kafelki li{display:block;padding:0;border:0;min-width:0}
 #newsy.mieszane li:not(:has(.film)){grid-column:1/-1;display:flex;padding-bottom:1rem;border-bottom:1px solid var(--linia)}
 .film{position:relative;display:block;aspect-ratio:3/4;overflow:hidden;border-radius:10px;background:#131212}
 #newsy .film{color:#fff;text-decoration:none}#newsy .film img{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;object-fit:cover;border-radius:0;background:none}
-.podpis{position:absolute;inset:auto 0 0;padding:2.6rem .75rem .7rem;background:linear-gradient(transparent,#000c 45%);font-size:.88rem;line-height:1.3}.film:not(:has(img)) .podpis{inset:0;display:flex;flex-direction:column;justify-content:flex-end;border-top:5px solid var(--czerwony);background:none}
-.podpis strong,.podpis span{display:block;overflow-wrap:anywhere}.podpis span{font-weight:500;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.podpis{position:absolute;inset:auto 0 0;padding:2.6rem .75rem .7rem;background:linear-gradient(transparent,#000c 45%);font-size:1rem;line-height:1.3}.film:not(:has(img)) .podpis{inset:0;display:flex;flex-direction:column;justify-content:flex-end;border-top:5px solid var(--czerwony);background:none}
+.podpis strong,.podpis span{display:block;overflow-wrap:anywhere}.podpis strong{font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.podpis span{font-weight:500;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .kafelki .cichy{margin-top:.45rem}
 .reakcje{display:flex;gap:.15rem;margin:.25rem 0 -.35rem -.65rem}.reakcja{cursor:pointer;display:grid;place-items:center;width:44px;height:40px;padding:0;border:0;border-radius:999px;background:none;color:var(--cichy)}.reakcja:hover{background:var(--pole);color:var(--tusz)}.reakcja svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}.reakcja[aria-pressed=true]{color:var(--czerwony)}.reakcja[aria-pressed=true] svg{fill:currentColor}
 .zamkniete #belka{border:0}.zamkniete .ikonka,.zamkniete nav,.zamkniete .filtry,.zamkniete main,.zamkniete #info{display:none!important}
@@ -108,7 +110,7 @@ ul{list-style:none;margin:0;padding:0}
 </div>
 <section id="login" hidden>
 <h2>Zaloguj się</h2>
-<p class="pomoc">Wersja 25</p>
+<p class="pomoc">Wersja 26</p>
 <p id="blad-logowania" class="blad" role="alert" hidden></p>
 <form id="f-login"><label for="pole-klucz">Klucz dostępu</label><input id="pole-klucz" type="password" autocomplete="current-password" placeholder="github_pat_…" required><button class="btn">Zaloguj</button></form>
 <button class="btn" id="ponow" hidden>Spróbuj ponownie</button>
@@ -143,5 +145,5 @@ ul{list-style:none;margin:0;padding:0}
 </div>
 <div id="pasek" hidden><span id="ile"></span><button class="btn" id="zapisz">Zapisz zmiany</button><button class="btn lekki" id="cofnij">Cofnij</button></div>
 </dialog>
-<script src="app.js?v=25"></script>
+<script src="app.js?v=26"></script>
 </body></html>
