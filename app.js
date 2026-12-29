@@ -103,7 +103,8 @@ let ostatniKanal = "";
 // Rysuje listę od nowa tak, żeby czytany właśnie wpis został w tym samym miejscu ekranu.
 let czekaTlo = 0;
 function wTle() {
-  clearTimeout(czekaTlo); if ([...document.querySelectorAll("#newsy video")].some(v => !v.paused && !v.ended)) { czekaTlo = setTimeout(wTle, 5000); return; }   // nie przerywamy oglądanego filmu
+  clearTimeout(czekaTlo); const widac = f => { const r = f.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+  if ([...document.querySelectorAll("#newsy video")].some(v => !v.paused && !v.ended) || [...document.querySelectorAll("#newsy iframe")].some(widac)) { czekaTlo = setTimeout(wTle, 5000); return; }   // nie przerywamy oglądanego filmu
   const pod = $("belka").getBoundingClientRect().bottom, gora = l => l.getBoundingClientRect().top;
   const k = scrollY > 40 && [...$("newsy").children].find(l => gora(l) >= pod), a = k && k.querySelector("a")?.href, y = k && gora(k);
   rysujNewsy(); if (!a) return;
@@ -148,7 +149,7 @@ let ulubione = zLokalnych("asz-ulubione", []), oceny = zLokalnych("asz-oceny", {
 let zegarOcen = 0, wysylam = false, probaOcen = 0;
 function serce(n) {
   const jest = ulubione.some(u => u.l === n.l), byly = ulubione;
-  ulubione = jest ? ulubione.filter(u => u.l !== n.l) : [{ t: n.t, l: n.l, z: n.z, i: n.i, d: +n.d, k: Date.now(), ...(posty[n.l] ? { p: posty[n.l] } : {}) }, ...ulubione];
+  ulubione = jest ? ulubione.filter(u => u.l !== n.l) : [{ t: n.t, l: n.l, z: n.z, i: n.i, d: +n.d, k: Date.now(), ...(posty[n.l] ? { p: { ...posty[n.l], y: undefined } } : {}) }, ...ulubione];
   if (!doLokalnych("asz-ulubione", ulubione)) { ulubione = byly; info("Nie udało się zapisać. Pamięć przeglądarki jest pełna albo wyłączona.", true); return; }
   ulubCzek[n.l] = { u: jest ? null : ulubione[0], k: Date.now() }; doLokalnych("asz-ulub-czek", ulubCzek); zaplanujUlub(1000);
 }
@@ -298,44 +299,117 @@ function galeria(zdjecia, od) {
   const licz = () => { const k = Math.round(r.scrollLeft / (r.clientWidth || 1)); $("ktore").textContent = zdjecia.length > 1 ? `${k + 1} z ${zdjecia.length}` : ""; };
   d.showModal(); r.scrollTo({ left: od * r.clientWidth, behavior: "instant" }); r.onscroll = licz; licz();
 }
-function zTytulu(n) { const m = /^(.*?) na Facebooku: ([\s\S]*)$/.exec(n.t) || [0, "", n.t]; return { n: m[1], x: m[2] === "post bez opisu" ? "" : m[2], g: [n.i], k: 0 }; }
-function post(n, p, ulub) {
-  const li = el("li", { className: "post" + (!ulub && nowyWpis(n) ? " nowy" : "") }), kiedy = new Date(p.k ? p.k * 1000 : +n.d);
-  const ikona = el("span", { className: "awatar", textContent: (p.n || "F")[0] }); if (bezp(p.a)) ikona.append(obrazek(p.a, e => e.target.remove()));
-  li.append(el("div", { className: "glowa" }, ikona, el("div", {}, odnosnik(n.l, p.n || n.z.replace(/^Facebook: /, ""), "kto"),
-    el("div", { className: "cichy", textContent: kiedy.toLocaleString("pl-PL", { weekday: "short", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) }))));
-  const tresc = (t, klucz) => {
-    const x = el("p", { className: "tresc", textContent: t }), dlugi = t.length > 420 || t.split("\n").length > 9; if (!dlugi) return [x];
-    const b = el("button", { type: "button", className: "wiecej" }), ustaw = () => { const o = rozwiniete.has(klucz); x.classList.toggle("skrot", !o); b.textContent = o ? "Zwiń" : "Pokaż więcej"; b.setAttribute("aria-expanded", o); };
-    b.onclick = () => { rozwiniete.has(klucz) ? rozwiniete.delete(klucz) : rozwiniete.add(klucz); ustaw(); if (!rozwiniete.has(klucz) && li.getBoundingClientRect().top < 0) li.scrollIntoView({ block: "start", behavior: "instant" }); }; ustaw(); return [x, b];
-  };
-  if (p.x) li.append(...tresc(p.x, n.l));
-  if (p.o) li.append(el("div", { className: "udostepniony" }, ...(p.o.n ? [el("strong", { textContent: p.o.n })] : []), ...(p.o.x ? tresc(p.o.x, n.l + "#o") : [])));
-  const g = (p.g || []).filter(bezp);
-  if (p.v) {
-    const okno = el("div", { className: "film-fb" }), naFb = () => okno.replaceChildren(...(g[0] ? [obrazek(g[0], e => e.target.remove())] : []), odnosnik(n.l, "Obejrzyj film na Facebooku", "btn"));
-    if (bezp(p.v)) { const f = el("video", { controls: true, preload: "none", playsInline: true, src: p.v }); if (g[0]) f.poster = g[0]; f.onerror = naFb; okno.append(f); } else naFb();
-    li.append(okno);
-  } else if (g.length) {
-    const widac = g.slice(0, 4), s = el("div", { className: "zdjecia z" + widac.length });
-    widac.forEach((u, i) => {
-      const b = el("button", { type: "button", onclick: () => galeria(g, i) }, obrazek(u, () => { b.remove(); if (!s.children.length) s.remove(); }));
-      b.setAttribute("aria-label", `Powiększ zdjęcie ${i + 1} z ${g.length}`); if (i === 3 && g.length > 4) b.append(el("span", { textContent: `+${g.length - 4}` })); s.append(b);
-    });
-    li.append(s);
-  }
+// Zastępczy post dla wpisów, o których mamy tylko tytuł i ewentualnie zdjęcie.
+function zTytulu(n) {
+  const m = /^(.*?) na (?:Facebooku|TikToku|X): ([\s\S]*)$/.exec(n.t);
+  return { n: m ? m[1] : "", x: m && !/^(post bez opisu|nowy film|post ze zdjęciem lub linkiem)$/.test(m[2]) ? m[2] : "", g: n.i ? [n.i] : [], k: 0 };
+}
+const godzina = (n, p) => { const d = new Date(p.k ? p.k * 1000 : +n.d), dzis = d.toDateString() === new Date().toDateString(); return d.toLocaleString("pl-PL", { ...(dzis ? {} : { weekday: "short", day: "numeric", month: "long" }), hour: "2-digit", minute: "2-digit" }); };
+function karta(n, rodzaj, ulub) { return el("li", { className: "post " + rodzaj + (!ulub && nowyWpis(n) ? " nowy" : "") }); }
+function glowa(n, p, podpis) {
+  const ikona = el("span", { className: "awatar", textContent: (p.n || "A")[0] }); if (bezp(p.a)) ikona.append(obrazek(p.a, e => e.target.remove()));
+  return el("div", { className: "glowa" }, ikona, el("div", {}, odnosnik(n.l, p.n, "kto"), el("div", { className: "cichy", textContent: podpis })));
+}
+function tekst2(li, t, klucz, klasa = "") {
+  const x = el("p", { className: "tresc " + klasa, textContent: t }), dlugi = t.length > 420 || t.split("\n").length > 9; if (!dlugi) return [x];
+  const b = el("button", { type: "button", className: "wiecej" }), ustaw = () => { const o = rozwiniete.has(klucz); x.classList.toggle("skrot", !o); b.textContent = o ? "Zwiń" : "Pokaż więcej"; b.setAttribute("aria-expanded", o); };
+  b.onclick = () => { rozwiniete.has(klucz) ? rozwiniete.delete(klucz) : rozwiniete.add(klucz); ustaw(); wroc_do(li, klucz); }; ustaw(); return [x, b];
+}
+const wroc_do = (li, klucz) => { if (!rozwiniete.has(klucz) && li.getBoundingClientRect().top < 0) li.scrollIntoView({ block: "start", behavior: "instant" }); };
+const liczby = p => [p.w && odmien(p.w, "wyświetlenie", "wyświetlenia", "wyświetleń"), p.l && (p.w !== undefined ? odmien(p.l, "polubienie", "polubienia", "polubień") : odmien(p.l, "reakcja", "reakcje", "reakcji")), p.c && odmien(p.c, "komentarz", "komentarze", "komentarzy"), p.s && odmien(p.s, "udostępnienie", "udostępnienia", "udostępnień")].filter(Boolean).join(", ");
+const stopka = (n, napis) => el("div", { className: "stopka" }, reakcje(n), odnosnik(n.l, napis, "nafb"));
+function siatka(g) {
+  const widac = g.slice(0, 4), s = el("div", { className: "zdjecia z" + widac.length });
+  widac.forEach((u, i) => {
+    const b = el("button", { type: "button", onclick: () => galeria(g, i) }, obrazek(u, () => { b.remove(); if (!s.children.length) s.remove(); }));
+    b.setAttribute("aria-label", `Powiększ zdjęcie ${i + 1} z ${g.length}`); if (i === 3 && g.length > 4) b.append(el("span", { textContent: `+${g.length - 4}` })); s.append(b);
+  });
+  return s;
+}
+function film(n, p, g, napis) {
+  const okno = el("div", { className: "film-fb" }), zapas = () => okno.replaceChildren(...(g[0] ? [obrazek(g[0], e => e.target.remove())] : []), odnosnik(n.l, napis, "btn"));
+  if (bezp(p.v)) { const f = el("video", { controls: true, preload: "none", playsInline: true, src: p.v }); if (g[0]) f.poster = g[0]; f.onerror = zapas; okno.append(f); } else zapas();
+  return okno;
+}
+function udostepniony(li, n, o) { return el("div", { className: "udostepniony" }, ...(o.n ? [el("strong", { textContent: o.n })] : []), ...(o.x ? tekst2(li, o.x, n.l + "#o") : [])); }
+// Facebook: nagłówek, cała treść, zdjęcia albo film.
+function postFb(n, p, ulub) {
+  const li = karta(n, "fb", ulub), g = (p.g || []).filter(bezp); li.append(glowa(n, p.n ? p : { ...p, n: n.z.replace(/^Facebook: /, "") }, godzina(n, p)));
+  if (p.x) li.append(...tekst2(li, p.x, n.l));
+  if (p.o) li.append(udostepniony(li, n, p.o));
+  if (p.v) li.append(film(n, p, g, "Obejrzyj film na Facebooku")); else if (g.length) li.append(siatka(g));
   if (p.u) { let d = ""; try { d = new URL(p.u).hostname.replace(/^www\./, ""); } catch {} if (d) li.append(odnosnik(p.u, `Artykuł: ${d}`, "zrodlo")); }
-  const l = [p.l && odmien(p.l, "reakcja", "reakcje", "reakcji"), p.c && odmien(p.c, "komentarz", "komentarze", "komentarzy"), p.s && odmien(p.s, "udostępnienie", "udostępnienia", "udostępnień")].filter(Boolean).join(", ");
-  if (l) li.append(el("div", { className: "cichy liczby", textContent: l }));
-  li.append(el("div", { className: "stopka" }, reakcje(n), odnosnik(n.l, "Otwórz na Facebooku", "nafb"))); return li;
+  const l = liczby(p); if (l) li.append(el("div", { className: "cichy liczby", textContent: l }));
+  li.append(stopka(n, "Otwórz na Facebooku")); return li;
 }
-function kafelek(n, ulub) {
-  const konto = /tiktok\.com\/@([\w.]+)/.exec(n.l)?.[1], opis = n.t.replace(/^.*? na TikToku: /, ""), nowy = !ulub && nowyWpis(n);
-  const a = el("a", { className: "film", target: "_blank", rel: "noopener noreferrer" }); if (/^https?:\/\//.test(n.l)) a.href = n.l;
-  if (n.i.startsWith("https://")) { const o = el("img", { alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" }); o.onerror = () => o.remove(); o.src = n.i; a.append(o); }
-  a.append(el("div", { className: "podpis" }, el("strong", { textContent: konto ? "@" + konto : n.z }), el("span", { textContent: opis === "nowy film" ? "Bez opisu" : opis })));
-  return el("li", { className: nowy ? "nowy" : "" }, a, el("div", { className: "cichy", textContent: n.d.toLocaleString("pl-PL", { weekday: "short", hour: "2-digit", minute: "2-digit" }) }), reakcje(n));
+// X: krótkie posty dużą czcionką. Zdjęcia, filmy i całość pokazuje oficjalny podgląd posta.
+function postX(n, p, ulub) {
+  const li = karta(n, "x", ulub), id = /\/status\/(\d+)/.exec(n.l)?.[1];
+  li.append(glowa(n, p.n ? p : { ...p, n: "X" }, (p.h ? `@${p.h}, ` : "") + godzina(n, p) + (p.o && !p.x ? ", podaje dalej" : "")));
+  if (p.x) li.append(...tekst2(li, p.x, n.l, p.x.length <= 130 && !p.o ? "duza" : ""));
+  if (p.o) li.append(udostepniony(li, n, p.o));
+  if ((p.g || []).filter(bezp).length) li.append(siatka(p.g.filter(bezp)));
+  if (p.m && id) {
+    const b = el("button", { type: "button", className: "rozwin", textContent: "Pokaż zdjęcia i całość" });
+    b.onclick = () => { const f = el("iframe", { className: "podglad", title: "Podgląd posta z X", allowFullscreen: true, src: `https://platform.twitter.com/embed/Tweet.html?id=${id}&dnt=true&lang=pl&theme=${matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"}` }); b.replaceWith(f); };
+    li.append(b);
+  }
+  const l = liczby(p); if (l) li.append(el("div", { className: "cichy liczby", textContent: l }));
+  li.append(stopka(n, "Otwórz na X")); return li;
 }
+addEventListener("message", e => {   // podgląd z X podaje swoją wysokość
+  if (!/^https:\/\/platform\.(twitter|x)\.com$/.test(e.origin)) return;
+  const f = [...document.querySelectorAll("iframe.podglad")].find(f => f.contentWindow === e.source); let d = e.data; try { if (typeof d === "string") d = JSON.parse(d); } catch {}
+  const h = +(d?.["twttr.embed"]?.params?.[0]?.height || 0); if (f && h > 80 && h < 4000) f.style.height = Math.ceil(h) + "px";
+});
+// TikTok: duża okładka, a po stuknięciu oficjalny odtwarzacz w tym samym miejscu.
+function postTt(n, p, ulub) {
+  const li = karta(n, "tt", ulub), id = p.t || /\/(?:video|photo)\/(\d+)/.exec(n.l)?.[1], konto = p.h || /tiktok\.com\/@([\w.]+)/.exec(n.l)?.[1], g = (p.g || []).filter(bezp);
+  const b = el("button", { type: "button", className: "ekran" }), kto = konto ? "@" + konto : p.n; b.setAttribute("aria-label", `Odtwórz film: ${p.x || kto}`);
+  if (g[0]) b.append(obrazek(g[0], e => e.target.remove()));
+  const ik = document.createElementNS("http://www.w3.org/2000/svg", "svg"), sc = document.createElementNS("http://www.w3.org/2000/svg", "path"); ik.setAttribute("viewBox", "0 0 24 24"); ik.setAttribute("aria-hidden", "true"); sc.setAttribute("d", "M8 5v14l11-7z"); ik.append(sc);
+  const podpis = el("span", { className: "podpis-tt" }, el("strong", { textContent: kto }), ...(p.x ? [el("span", { textContent: p.x })] : []));
+  b.append(el("span", { className: "graj" }, ik), podpis);
+  b.onclick = () => {
+    document.querySelectorAll("iframe.ekran").forEach(f => f.zamknij());   // gra tylko jeden film naraz
+    const f = el("iframe", { className: "ekran", title: `Film: ${kto}`, allow: "autoplay; fullscreen; encrypted-media; picture-in-picture", allowFullscreen: true, src: `https://www.tiktok.com/player/v1/${id}?autoplay=1&rel=0&description=0&music_info=0&loop=1` });
+    f.zamknij = () => f.replaceWith(b); b.replaceWith(f);
+  };
+  li.append(id ? b : odnosnik(n.l, "Obejrzyj na TikToku", "zrodlo"));
+  if (p.x && p.x.length > 90) li.append(...tekst2(li, p.x, n.l));
+  li.append(el("div", { className: "cichy liczby", textContent: [godzina(n, p), p.d && `${Math.floor(p.d / 60)}:${String(p.d % 60).padStart(2, "0")}`, liczby(p)].filter(Boolean).join(", ") }), stopka(n, "Otwórz na TikToku")); return li;
+}
+addEventListener("message", e => {   // gdy odtwarzacz jest gotowy, prosimy go o start, bo telefony czasem wstrzymują autoodtwarzanie
+  if (e.origin !== "https://www.tiktok.com" || e.data?.type !== "onPlayerReady") return;
+  e.source.postMessage({ "x-tiktok-player": true, type: "unMute" }, e.origin); e.source.postMessage({ "x-tiktok-player": true, type: "play" }, e.origin);
+});
+// Newsy: każdy wpis w tym samym układzie. Tytuł, zdjęcie, zajawka i cały artykuł, jeśli serwis go podaje.
+function postRss(n, p, ulub) {
+  const li = karta(n, "rss", ulub), google = /^Google/.test(n.z), m = google || !n.z ? /^([\s\S]*\S)\s+[-–]\s+([^-–]{2,40})$/.exec(n.t) : null;
+  const zrodlo = m ? m[2] : n.z.replace(/^Google: /, ""), tytul = m ? m[1] : n.t.endsWith(` - ${n.z}`) ? n.t.slice(0, -n.z.length - 3) : n.t, g = (p.g || []).filter(bezp);
+  li.append(el("div", { className: "wiersz" }, el("strong", { textContent: zrodlo }), el("span", { className: "cichy", textContent: godzina(n, p) })), el("h2", {}, odnosnik(n.l, tytul, "")));
+  if (p.v) li.append(film(n, p, g, "Obejrzyj film w artykule"));
+  else if (g.length) {
+    const b = el("button", { type: "button", className: "foto", onclick: () => galeria(g, 0) }, obrazek(g[0], e => { if (n.i && e.target.src !== n.i && bezp(n.i)) e.target.src = n.i; else b.remove(); }));
+    b.setAttribute("aria-label", g.length > 1 ? `Otwórz galerię, zdjęć: ${g.length}` : "Powiększ zdjęcie"); if (g.length > 1) b.append(el("span", { textContent: `Zdjęć: ${g.length}` })); li.append(b);
+  }
+  if (p.x) li.append(el("p", { className: "tresc zajawka", textContent: p.x }));
+  if (p.y) {
+    const klucz = n.l + "#y", x = li.querySelector(".zajawka"), calosc = p.x && !p.y.startsWith(p.x.replace(/(\.\.\.|…)$/, "").slice(0, 60)) ? p.x + "\n\n" + p.y : p.y;
+    const b = el("button", { type: "button", className: "rozwin" }), ustaw = () => { const o = rozwiniete.has(klucz); if (x) x.textContent = o ? calosc : p.x; b.textContent = o ? "Zwiń artykuł" : "Czytaj całość tutaj"; b.setAttribute("aria-expanded", o); };
+    if (x) { b.onclick = () => { rozwiniete.has(klucz) ? rozwiniete.delete(klucz) : rozwiniete.add(klucz); ustaw(); wroc_do(li, klucz); }; ustaw(); li.append(b); }
+  }
+  li.append(stopka(n, "Otwórz artykuł")); return li;
+}
+// Wykop: zdjęcie z tytułem, pod spodem opis wykopowicza.
+function postWykop(n, p, ulub) {
+  const li = karta(n, "wykop", ulub), g = (p.g || []).filter(bezp), w = el("div", { className: "znalezisko" }), tytul = n.t.replace(/ - Wykop$/, "");
+  if (g.length) { const b = el("button", { type: "button", onclick: () => galeria(g, 0) }, obrazek(g[0], () => b.remove())); b.setAttribute("aria-label", "Powiększ zdjęcie"); w.append(b); }
+  w.append(el("div", {}, el("div", { className: "cichy", textContent: `Wykop, ${godzina(n, p)}` }), el("h2", {}, odnosnik(n.l, tytul, "")))); li.append(w);
+  if (p.x) li.append(...tekst2(li, p.x, n.l, "opis"));
+  li.append(stopka(n, "Otwórz na Wykopie")); return li;
+}
+const WIDOKI = { facebook: postFb, x: postX, tiktok: postTt, wykop: postWykop, newsy: postRss };
 function rysujNewsy() {
   const wszystko = dzial === "wszystko";
   const mapa = new Map([...new Set(newsy.map(n => n.z))].map(z => [z, dzialZrodla(z)])), ulub = dzial === "ulubione", wDziale = ulub ? ulubione.map(u => ({ ...u, d: new Date(u.d) })) : wszystko ? newsy : newsy.filter(n => mapa.get(n.z) === dzial);
@@ -356,16 +430,8 @@ function rysujNewsy() {
   const noweTu = ulub ? 0 : w.filter(swiezy).length;
   const skad = [NAZWY[dzial], z].filter(Boolean).join(", ") + ". ";
   $("ile-n").textContent = w.length ? `${skad}${ulub ? "Zapisanych" : "Wpisów z ostatniej doby"}: ${w.length}${noweTu ? `, nowych od ostatniej wizyty: ${noweTu}` : ""}` : wDziale.length ? "Nic nie pasuje. Zmień hasło albo źródło." : DZIALY[dzial];
-  const naFb = dzial === "facebook"; if (naFb) w.sort((a, b) => (posty[b.l]?.k * 1000 || +b.d) - (posty[a.l]?.k * 1000 || +a.d));
-  $("newsy").className = naFb ? "posty" : dzial === "tiktok" ? "kafelki" : ulub ? "kafelki mieszane" : wszystko ? "krotko" : "";
-  $("newsy").replaceChildren(...w.slice(0, ilePokaz).map(n => {
-    if (dzial === "tiktok" || ulub && /tiktok\.com\//.test(n.l)) return kafelek(n, ulub);
-    const p = posty[n.l] || n.p || (!ulub && mapa.get(n.z) === "facebook" ? zTytulu(n) : null); if (p) return post(n, p, ulub);
-    const a = el("a", { textContent: n.t, target: "_blank", rel: "noopener noreferrer" }); if (/^https?:\/\//.test(n.l)) a.href = n.l;
-    const w = el("li", { className: !ulub && swiezy(n) ? "nowy" : "" }, el("div", {}, a, el("div", { className: "cichy", textContent: n.d.toLocaleString("pl-PL", { weekday: "short", ...(ulub ? { day: "numeric", month: "long" } : {}), hour: "2-digit", minute: "2-digit" }) }), reakcje(n)));
-    if (n.i.startsWith("https://")) { const o = el("img", { alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" }); o.onerror = () => o.remove(); o.src = n.i; w.append(o); }
-    return w;
-  }));
+  const kiedy = n => posty[n.l]?.k * 1000 || +n.d; if (["facebook", "tiktok", "x"].includes(dzial)) w.sort((a, b) => kiedy(b) - kiedy(a));
+  $("newsy").replaceChildren(...w.slice(0, ilePokaz).map(n => WIDOKI[mapa.get(n.z) || dzialZrodla(n.z)](n, posty[n.l] || n.p || zTytulu(n), ulub)));
   $("wiecej").hidden = w.length <= ilePokaz;
 }
 function szukanie(otworz) {

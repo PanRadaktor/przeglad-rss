@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self' https:; media-src https:; manifest-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self' https:; media-src https:; frame-src https://www.tiktok.com https://platform.twitter.com https://platform.x.com; manifest-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>ASZdziennik</title>
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
@@ -32,13 +32,13 @@ nav button{font:inherit;font-weight:600;line-height:1.2;cursor:pointer;white-spa
 nav button:hover{border-color:var(--tusz)}
 nav button[aria-selected=true]{background:var(--tusz);border-color:var(--tusz);color:var(--tlo)}
 nav .liczba{display:inline-block;min-width:1.5em;padding:.1em .45em;margin:-.2em -.35em -.2em .5em;border-radius:999px;background:#131212;color:#fff;font-size:.8em;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
-#newsy li.nowy .cichy::before{content:"Nowe";background:var(--czerwony);color:var(--na-czerwonym);font-weight:700;font-size:.85em;padding:.1em .5em;border-radius:3px;margin-right:.55em}
+#newsy li.nowy .cichy:not(.liczby)::before,#newsy .tt.nowy .liczby::before{content:"Nowe";background:var(--czerwony);color:var(--na-czerwonym);font-weight:700;font-size:.85em;padding:.1em .5em;border-radius:3px;margin-right:.55em}
 @media(max-width:620px),(max-height:500px){#belka{--gora:.95rem;--logo:min(230px,100vw - 11.6rem)}.ikonka{width:40px}nav .znak{min-width:2.95rem}nav{flex-wrap:nowrap;justify-content:safe center;gap:.4rem;padding:.95rem .8rem .6rem;overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav button{position:relative;flex:none;padding:.6rem .64rem;font-size:.9rem}
 nav .liczba{position:absolute;right:-.15rem;top:-.55rem;margin:0;font-size:.68rem;box-shadow:0 0 0 2px var(--tlo)}}
 :focus-visible{outline:3px solid var(--tusz);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 main{padding:.9rem clamp(1rem,4vw,2.5rem);max-width:1100px;margin:0 auto}
-#p-newsy{max-width:860px;margin:0 auto}
+#p-newsy{max-width:600px;margin:0 auto}
 #info{text-align:center}
 #panel{position:fixed;inset:0 0 0 auto;width:min(760px,100%);height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-left:1px solid var(--linia);background:var(--tlo);color:var(--tusz);overflow:auto}
 #panel::backdrop{background:#0009}
@@ -70,18 +70,8 @@ ul{list-style:none;margin:0;padding:0}
 #lista input[type=checkbox]{width:1.25rem;height:1.25rem;accent-color:var(--tusz)}
 .usun{all:unset;cursor:pointer;padding:.3rem .5rem;font-size:.9rem;text-decoration:underline}
 .filtry{display:flex;gap:.6rem;max-width:calc(860px + 2*clamp(1rem,4vw,2.5rem));margin:0 auto;padding:0 clamp(1rem,4vw,2.5rem) .8rem}.filtry input{flex:1 1 0;min-width:0}.filtry select{flex:0 1 42%;max-width:240px;min-width:0;text-overflow:ellipsis}#wiecej{margin-top:1.2rem}
-#newsy li{display:flex;gap:1rem;justify-content:space-between;align-items:flex-start;padding:.8rem 0;border-bottom:1px solid var(--linia);max-width:860px}
-#newsy li>div{min-width:0;overflow-wrap:anywhere}
-#newsy img{flex:none;width:clamp(96px,22vw,168px);aspect-ratio:16/10;object-fit:cover;border-radius:4px;background:var(--pole)}
-#newsy a{color:inherit;font-weight:600;text-decoration-color:var(--czerwony);text-underline-offset:3px}
-#newsy.krotko li:not(.post)>div>a{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
-#newsy li>div>a{font-size:1.25rem;line-height:1.3;text-decoration-thickness:1.5px}#newsy li>div>.cichy{margin-top:.35rem}
-@media(min-width:621px){#newsy li>div>a{font-size:1.375rem}}
-#newsy.kafelki{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(160px,45%),1fr));gap:1.2rem .8rem;margin-top:.8rem}
-#newsy.kafelki li{display:block;padding:0;border:0;min-width:0}
-#newsy.mieszane li:not(:has(.film)){grid-column:1/-1;display:flex;padding-bottom:1rem;border-bottom:1px solid var(--linia)}
-.posty{max-width:600px;margin:.8rem auto 0}
-#newsy .post{display:block;max-width:none;padding:1.2rem 0 .8rem}#newsy.mieszane .post{grid-column:1/-1;display:block}#newsy.mieszane .post,#newsy.krotko .post{max-width:600px}
+.posty{max-width:600px;margin:.4rem auto 0}
+#newsy .post{padding:1.3rem 0 .7rem;border-bottom:1px solid var(--linia)}#newsy a{color:inherit;text-decoration-color:var(--czerwony);text-underline-offset:3px}.nafb{font-weight:600}
 .glowa{display:flex;gap:.7rem;align-items:center}.glowa>div{min-width:0}.awatar{position:relative;flex:none;width:44px;height:44px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--czerwony);color:var(--na-czerwonym);font-weight:700}
 #newsy .awatar img{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0}#newsy .kto{font-size:1.1rem;line-height:1.25;font-weight:700;text-decoration:none;overflow-wrap:anywhere}
 .tresc{margin:.8rem 0 0;font-size:1.1rem;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}.tresc.skrot{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:8;overflow:hidden}
@@ -97,11 +87,18 @@ ul{list-style:none;margin:0;padding:0}
 #galeria{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;color:#fff}#galeria::backdrop{background:#000}
 #zdjecia{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}#zdjecia div{flex:0 0 100%;scroll-snap-align:center;scroll-snap-stop:always;display:grid;place-items:center;min-width:0;height:100%}#zdjecia img{max-width:100%;max-height:100%;object-fit:contain;min-height:0}
 #zamknij-g{position:absolute;right:.8rem;top:.8rem;z-index:1;background:#000a;color:#fff;width:44px}#ktore{position:absolute;left:1.2rem;top:1.4rem;z-index:1;font-weight:600;text-shadow:0 0 6px #000}
-.film{position:relative;display:block;aspect-ratio:3/4;overflow:hidden;border-radius:10px;background:#131212}
-#newsy .film{color:#fff;text-decoration:none}#newsy .film img{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;object-fit:cover;border-radius:0;background:none}
-.podpis{position:absolute;inset:auto 0 0;padding:2.6rem .75rem .7rem;background:linear-gradient(transparent,#000c 45%);font-size:1rem;line-height:1.3}.film:not(:has(img)) .podpis{inset:0;display:flex;flex-direction:column;justify-content:flex-end;border-top:5px solid var(--czerwony);background:none}
-.podpis strong,.podpis span{display:block;overflow-wrap:anywhere}.podpis strong{font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.podpis span{font-weight:500;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-.kafelki .cichy{margin-top:.45rem}
+.post h2{margin:.55rem 0 0;font-size:1.6rem;line-height:1.2;letter-spacing:-.01em;overflow-wrap:anywhere}#newsy .post h2 a{text-decoration:none}#newsy .post h2 a:hover{text-decoration:underline;text-decoration-color:var(--czerwony)}
+.wiersz{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}.wiersz strong{font-size:.95rem}
+.foto{position:relative;display:block;width:100%;margin-top:.9rem;padding:0;border:0;border-radius:10px;overflow:hidden;background:var(--pole);cursor:zoom-in;aspect-ratio:16/9}.foto img{display:block;width:100%;height:100%;object-fit:cover}.foto span{position:absolute;right:.6rem;bottom:.6rem;background:#000b;color:#fff;font-size:.88rem;font-weight:600;padding:.25rem .6rem;border-radius:6px}
+.zajawka{line-height:1.55}
+.rozwin{font:inherit;font-weight:700;cursor:pointer;width:100%;min-height:48px;margin-top:.9rem;border:0;border-radius:10px;background:var(--pole);color:var(--tusz)}.rozwin:hover{background:var(--linia)}
+.rss .rozwin{background:var(--tusz);color:var(--tlo)}.rss .rozwin:hover{background:var(--cichy)}
+.tresc.duza{font-size:1.6rem;line-height:1.25;font-weight:600}.podglad{display:block;width:100%;height:560px;border:0;margin-top:.9rem;color-scheme:normal}
+.ekran{position:relative;display:block;width:100%;aspect-ratio:9/16;max-height:82vh;padding:0;border:0;border-radius:14px;overflow:hidden;background:#131212;color:#fff;font:inherit;text-align:left;cursor:pointer}.ekran img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}iframe.ekran{cursor:auto}
+.graj{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px;border-radius:50%;display:grid;place-items:center;background:var(--czerwony);color:var(--na-czerwonym)}.graj svg{width:38px;height:38px;fill:currentColor}
+.podpis-tt{position:absolute;inset:auto 0 0;padding:4rem 1rem 1rem;background:linear-gradient(transparent,#000d);font-size:1.1rem;line-height:1.35}.podpis-tt strong,.podpis-tt span{display:block}.podpis-tt span{margin-top:.3rem;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.znalezisko{display:flex;gap:.95rem;align-items:center}.znalezisko>div{min-width:0}.znalezisko h2{margin-top:.25rem;font-size:1.3rem;line-height:1.22}.znalezisko button{flex:none;width:clamp(112px,32vw,160px);aspect-ratio:1;padding:0;border:0;border-radius:10px;overflow:hidden;background:var(--pole);cursor:zoom-in}.znalezisko img{display:block;width:100%;height:100%;object-fit:cover}
+.opis{font-size:1.2rem;line-height:1.42}
 .reakcje{display:flex;gap:.15rem;margin:.25rem 0 -.35rem -.65rem}.reakcja{cursor:pointer;display:grid;place-items:center;width:44px;height:40px;padding:0;border:0;border-radius:999px;background:none;color:var(--cichy)}.reakcja:hover{background:var(--pole);color:var(--tusz)}.reakcja svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}.reakcja[aria-pressed=true]{color:var(--czerwony)}.reakcja[aria-pressed=true] svg{fill:currentColor}
 .zamkniete #belka{border:0}.zamkniete .ikonka,.zamkniete nav,.zamkniete .filtry,.zamkniete main,.zamkniete #info{display:none!important}
 #login{max-width:420px;margin:2.6rem auto 0;padding:0 1.2rem}#login h2{font-size:1.4rem;margin:0 0 .4rem}#login .btn{width:100%;margin-top:1rem;padding:.8rem 1rem}#login details{margin-top:1.8rem;border-top:1px solid var(--linia);padding-top:1rem}#login summary{cursor:pointer;font-weight:600}#login ol{padding-left:1.3rem}#login li{margin:.5rem 0}#login a{color:inherit;text-decoration-color:var(--czerwony)}
@@ -127,7 +124,7 @@ ul{list-style:none;margin:0;padding:0}
 </div>
 <section id="login" hidden>
 <h2>Zaloguj się</h2>
-<p class="pomoc">Wersja 31</p>
+<p class="pomoc">Wersja 32</p>
 <p id="blad-logowania" class="blad" role="alert" hidden></p>
 <form id="f-login"><label for="pole-klucz">Klucz dostępu</label><input id="pole-klucz" type="password" autocomplete="current-password" placeholder="github_pat_…" required><button class="btn">Zaloguj</button></form>
 <button class="btn" id="ponow" hidden>Spróbuj ponownie</button>
@@ -138,7 +135,7 @@ ul{list-style:none;margin:0;padding:0}
 </section>
 <main>
 <section id="p-newsy">
-<p class="pomoc" id="ile-n"></p><ul id="newsy"></ul><button class="btn lekki" id="wiecej" hidden>Pokaż starsze</button></section>
+<p class="pomoc" id="ile-n"></p><ul id="newsy" class="posty"></ul><button class="btn lekki" id="wiecej" hidden>Pokaż starsze</button></section>
 </main>
 <dialog id="galeria" aria-label="Zdjęcia"><span id="ktore" aria-live="polite"></span><button class="ikonka" id="zamknij-g" aria-label="Zamknij zdjęcia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button><div id="zdjecia" tabindex="0"></div></dialog>
 <dialog id="panel" aria-labelledby="t-panel">
@@ -163,5 +160,5 @@ ul{list-style:none;margin:0;padding:0}
 </div>
 <div id="pasek" hidden><span id="ile"></span><button class="btn" id="zapisz">Zapisz zmiany</button><button class="btn lekki" id="cofnij">Cofnij</button></div>
 </dialog>
-<script src="app.js?v=31"></script>
+<script src="app.js?v=32"></script>
 </body></html>
