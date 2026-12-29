@@ -152,14 +152,13 @@ const DZIALY = {
   facebook: "Nie ma postów z Facebooka z ostatniej doby. Strony dodasz w ustawieniach.",
   tiktok: "Nie ma filmów z TikToka z ostatniej doby. Profile dodasz w ustawieniach.",
   wykop: "Nie ma wpisów z Wykopu z ostatniej doby. Sprawdź jego stan w ustawieniach.",
-  reddit: "Nie ma wpisów z Reddita z ostatniej doby. Sprawdź jego stan w ustawieniach.",
   ulubione: "Nie masz jeszcze ulubionych. Stuknij serduszko przy wpisie, a trafi tutaj i nie zniknie po dobie." };
 let dzial = "newsy", widziane = {}, prog = null;
 try { widziane = JSON.parse(localStorage.getItem("radar-widziane")) || {}; } catch {}
 prog = widziane.newsy ?? Infinity;
 function dzialWpisu(z) {
   const t = `${z.nazwa} ${z.adres}`.toLowerCase();
-  return /^x:| x(lista|profil):/.test(t) ? "x" : /facebook/.test(t) ? "facebook" : /tiktok/.test(t) ? "tiktok" : /wykop/.test(t) ? "wykop" : /reddit/.test(t) ? "reddit" : "newsy";
+  return /^x:| x(lista|profil):/.test(t) ? "x" : /facebook/.test(t) ? "facebook" : /tiktok/.test(t) ? "tiktok" : /wykop/.test(t) ? "wykop" : "newsy";
 }
 const dzialZrodla = nazwa => dzialWpisu(linie.filter(l => l !== null).map(czytaj).find(z => z && z.nazwa === nazwa) || { nazwa, adres: "" });
 function rysujNewsy() {
@@ -210,7 +209,7 @@ function rysuj() {
     const c = el("input", { type: "checkbox", checked: z.on, onchange: e => zmien({ on: e.target.checked }) }); c.setAttribute("aria-label", `Włączone: ${z.nazwa}`);
     const u = el("button", { className: "usun", textContent: "Usuń", onclick: () => { linie[i] = null; rysuj(); } }); u.setAttribute("aria-label", `Usuń ${z.nazwa}`);
     w.push(el("li", { className: `${stare.has(l) ? "" : "zmiana"} ${z.on ? "" : "off"}` }, c,
-      el("div", {}, el("div", { className: "nazwa", textContent: z.nazwa.replace(/^(X|Facebook|TikTok|Reddit): /, "") }), el("div", { className: "cichy adres", textContent: adresWidoczny(z.adres), title: z.adres }), el("div", { className: k, textContent: t })), u));
+      el("div", {}, el("div", { className: "nazwa", textContent: z.nazwa.replace(/^(X|Facebook|TikTok): /, "") }), el("div", { className: "cichy adres", textContent: adresWidoczny(z.adres), title: z.adres }), el("div", { className: k, textContent: t })), u));
   });
   $("szukaj").hidden = ile < 8 && !q;
   $("t-lista").textContent = ile ? `Dodane: ${ile}` : "Dodane";
@@ -248,13 +247,11 @@ const SEKCJE = {
     xprofil: ["Profile", "Profile z X", "@profil lub link, może być kilka", "Profile zapiszą się, ale ich posty nie są jeszcze podłączone. Na razie dodawaj je do swojej listy na X."] } },
   facebook: { tytul: "Dodaj strony z Facebooka", typy: { facebook: ["Strony", "Strony z Facebooka", "nazwa strony lub link, może być kilka", "Działają publiczne strony, do 15. Prywatnych profili i grup nie da się pobrać."] } },
   tiktok: { tytul: "Dodaj profile z TikToka", typy: { tiktok: ["Profile", "Profile z TikToka", "@profil lub link, może być kilka", "Działają publiczne profile, do 15."] } },
-  wykop: { tytul: "Dodaj kanał z Wykopu", typy: { wykop: ["Kanał RSS", "Adres kanału RSS z Wykopu", "https://wykop.pl/…", "Strona główna Wykopu jest już podłączona. Tu dodasz inny kanał RSS z tego serwisu.", true] } },
-  reddit: { tytul: "Dodaj społeczności z Reddita", typy: { reddit: ["Społeczności", "Społeczności z Reddita", "r/Polska lub link, może być kilka", "Reddit często odmawia pobierania, więc część społeczności może nie działać."] } } };
+  wykop: { tytul: "Dodaj kanał z Wykopu", typy: { wykop: ["Kanał RSS", "Adres kanału RSS z Wykopu", "https://wykop.pl/…", "Strona główna Wykopu jest już podłączona. Tu dodasz inny kanał RSS z tego serwisu.", true] } } };
 const PROFILE = {
   xprofil: { wzor: /^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com\/@?(\w{1,15})(?:[/?#].*)?$/i, sam: /^@?(\w{1,15})$/, zle: /^(i|home|search|explore|hashtag|intent|settings)$/i, wpis: n => [`X: @${n}`, `xprofil: ${n}`] },
   facebook: { wzor: /^(?:https?:\/\/)?(?:www\.|m\.|web\.)?(?:facebook|fb)\.com\/(profile\.php\?id=\d+|(?:people\/[^/?#]+\/\d+)|[\w.-]{2,80})(?:[/?#&].*)?$/i, sam: /^@?([\w.-]{2,80})$/, zle: /^(groups|watch|share|events|pages|reel|photo|login)$/i, wpis: n => [`Facebook: ${n.replace(/^profile\.php\?id=/, "profil ").replace(/^people\/([^/]+)\/.*/, "$1")}`, `facebook: ${n}`] },
-  tiktok: { wzor: /^(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\/@([\w.]{2,24})(?:[/?#].*)?$/i, sam: /^@?([\w.]{2,24})$/, zle: /^$/, wpis: n => [`TikTok: @${n}`, `tiktok: ${n}`] },
-  reddit: { wzor: /^(?:https?:\/\/)?(?:www\.|old\.)?reddit\.com\/r\/(\w{2,21})(?:[/?#].*)?$/i, sam: /^(?:\/?r\/)?(\w{2,21})$/i, zle: /^$/, wpis: n => [`Reddit: r/${n}`, `https://www.reddit.com/r/${n}/.rss`] } };
+  tiktok: { wzor: /^(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\/@([\w.]{2,24})(?:[/?#].*)?$/i, sam: /^@?([\w.]{2,24})$/, zle: /^$/, wpis: n => [`TikTok: @${n}`, `tiktok: ${n}`] } };
 const typTeraz = () => SEKCJE[sekcja].typy[$("typ").value];
 $("typ").onchange = () => {
   const [, l, p, h, nazwa] = typTeraz(); $("l-adres").textContent = l; $("adres").placeholder = p; $("h-adres").textContent = h;
