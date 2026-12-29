@@ -24,7 +24,12 @@ function policz(r) {
   zapytania = [...zapytania.filter(t => t > teraz - 36e5), teraz].slice(-6000); try { localStorage.setItem("asz-zapytania", JSON.stringify(zapytania)); } catch {}
   if (r.headers.has("x-ratelimit-used")) limitKonta = { u: l("used"), z: l("limit"), od: l("reset") * 1000 };
 }
-async function api(plik, opcje = {}) {
+let zapisy = Promise.resolve();
+function api(plik, opcje = {}) {
+  if (opcje.method !== "PUT") return zapytaj(plik, opcje);
+  const z = zapisy.then(() => zapytaj(plik, opcje)); zapisy = z.catch(() => {}); return z;
+}
+async function zapytaj(plik, opcje) {
   const r = await fetch(API + plik + (opcje.method ? "" : `?ref=${GALAZ}`), { cache: "no-cache", ...opcje,
     headers: { Accept: opcje.raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", Authorization: `Bearer ${klucz}` } });
   policz(r);
@@ -54,6 +59,14 @@ async function wczytajPlik(plik) {
 }
 function ustawZrodla() { linie = pliki["zrodla.txt"].stary.replace(/\n$/, "").split("\n"); stare = new Set(linie); }
 
+// Ktoś zmienił listę na innym urządzeniu: bierzemy nową, a niezapisane zmiany stąd nakładamy na nią.
+async function odswiezZrodla() {
+  const byly = pliki["zrodla.txt"], brudne = zmienione().length > 0, moje = linie.filter(l => l !== null);
+  await wczytajPlik("zrodla.txt"); if (byly.sha === pliki["zrodla.txt"].sha) return;
+  if (!brudne) { ustawZrodla(); rysuj(); return; }
+  const baza = new Set(byly.stary.replace(/\n$/, "").split("\n")), ja = new Set(moje);
+  ustawZrodla(); linie = [...linie.filter(l => !baza.has(l) || ja.has(l)), ...moje.filter(l => !baza.has(l) && !stare.has(l))]; rysuj();
+}
 const zamek = z => document.body.classList.toggle("zamkniete", z);
 async function start() {
   if (!klucz) return logowanie();
@@ -62,7 +75,7 @@ async function start() {
     if ([401, 403, 404].includes(e.kod)) { if (e.kod === 401) await usunKopie(); return logowanie(e.message); }
     return zastepczo(e);
   }
-  zastepczy = false; info(""); $("login").hidden = true; zamek(false); odswiezWyniki(); wczytajOceny(); wczytajUlub();
+  zastepczy = false; info(""); $("login").hidden = true; zamek(false); await wczytajWidziane(true); odswiezWyniki(); wczytajOceny(); wczytajUlub();
 }
 // GitHub chwilowo nie odpowiada: pokazujemy zapisaną kopię i publiczny kanał z newsami, a pełne dane wracają same.
 let zastepczy = false;
@@ -74,7 +87,7 @@ async function zastepczo(e) {
   const doba = Date.now() - 864e5, wg = new Map();
   for (const n of [...(f ? czytajKanal(f).filter(n => +n.d > doba) : []), ...(p ? czytajKanal(p) : [])]) if (!wg.has(n.l)) wg.set(n.l, n.z ? n : { ...n, z: /wykop\.pl\//.test(n.l) ? "Wykop" : "" });
   newsy = [...wg.values()].sort((a, b) => b.d - a.d);
-  zastepczy = true; $("login").hidden = true; zamek(false); rysuj(); rysujNewsy();
+  ostatniKanal = ""; zastepczy = true; $("login").hidden = true; zamek(false); rysuj(); rysujNewsy();
   const wroci = e.kod === 429 && e.kiedy ? ` Reszta wróci sama po ${godz(e.kiedy)}.` : " Reszta wróci sama.";
   info((e.kod === 429 ? "GitHub chwilowo ogranicza zapytania." : e.kod ? "GitHub chwilowo nie odpowiada." : "Brak połączenia z GitHubem.") + (f ? " Widzisz zapisaną kopię i świeże newsy." : " Widzisz newsy i Wykop.") + wroci);
   $("stan").textContent = "Chwilowo niedostępne, bo GitHub nie odpowiada.";
@@ -85,6 +98,14 @@ const czytajKanal = xml => {
   const x = new DOMParser().parseFromString(xml, "text/xml"), g = (i, n) => i.querySelector(n)?.textContent || "";
   return [...x.querySelectorAll("item")].filter(i => g(i, "category") !== "Oceny").map(i => ({ t: g(i, "title"), l: g(i, "link"), z: g(i, "category"), i: i.querySelector("enclosure")?.getAttribute("url") || "", d: new Date(g(i, "pubDate")) }));
 };
+let ostatniKanal = "";
+// Rysuje listę od nowa tak, żeby czytany właśnie wpis został w tym samym miejscu ekranu.
+function wTle() {
+  const pod = $("belka").getBoundingClientRect().bottom, gora = l => l.getBoundingClientRect().top;
+  const k = scrollY > 40 && [...$("newsy").children].find(l => gora(l) >= pod), a = k && k.querySelector("a")?.href, y = k && gora(k);
+  rysujNewsy(); if (!a) return;
+  const n = [...$("newsy").children].find(l => l.querySelector("a")?.href === a); if (n) scrollBy({ top: gora(n) - y, behavior: "instant" });
+}
 async function odswiezWyniki() {
   try {
     const md = await pobierz("raport.md"); raport = {};
@@ -97,8 +118,7 @@ async function odswiezWyniki() {
     rysuj(); if (zebrano && Date.now() - zebrano > 45 * 6e4) obudz();
   } catch { $("stan").textContent = "Raport jest chwilowo niedostępny"; }
   try {
-    const xml = await pobierz("feed.xml"); newsy = czytajKanal(xml); zapiszKopie("feed.xml", xml);
-    rysujNewsy();
+    const xml = await pobierz("feed.xml"); if (xml !== ostatniKanal) { ostatniKanal = xml; newsy = czytajKanal(xml); zapiszKopie("feed.xml", xml); wTle(); }
   } catch {}
 }
 // Zapas dla harmonogramu GitHuba: zmiana pliku budzik.txt uruchamia zbieranie od razu.
@@ -123,7 +143,7 @@ function serce(n) {
   const jest = ulubione.some(u => u.l === n.l), byly = ulubione;
   ulubione = jest ? ulubione.filter(u => u.l !== n.l) : [{ t: n.t, l: n.l, z: n.z, i: n.i, d: +n.d, k: Date.now() }, ...ulubione];
   if (!doLokalnych("asz-ulubione", ulubione)) { ulubione = byly; info("Nie udało się zapisać. Pamięć przeglądarki jest pełna albo wyłączona.", true); return; }
-  ulubCzek[n.l] = { u: jest ? null : ulubione[0], k: Date.now() }; doLokalnych("asz-ulub-czek", ulubCzek); zaplanujUlub(3000);
+  ulubCzek[n.l] = { u: jest ? null : ulubione[0], k: Date.now() }; doLokalnych("asz-ulub-czek", ulubCzek); zaplanujUlub(1000);
 }
 // Ulubione leżą w prywatnym repozytorium. Zmiany czekają w „asz-ulub-czek”, aż uda się je wysłać; przy pierwszym użyciu trafia tam wszystko z tego urządzenia.
 let ulubCzek = zLokalnych("asz-ulub-czek", null), zegarUlub = 0, wysylamUlub = false, probaUlub = 0;
@@ -139,7 +159,7 @@ function nalozUlub(lista) {
 }
 function przyjmijUlub(lista) {
   const nowe = nalozUlub(lista); if (JSON.stringify(nowe) === JSON.stringify(ulubione)) return;
-  ulubione = nowe; doLokalnych("asz-ulubione", ulubione); rysujNewsy();
+  ulubione = nowe; doLokalnych("asz-ulubione", ulubione); wTle();
 }
 async function wyslijUlub() {
   const paczka = { ...ulubCzek }; if (!klucz || wysylamUlub || !Object.keys(paczka).length) return;
@@ -153,7 +173,7 @@ async function wyslijUlub() {
     if (++probaUlub < 4) setTimeout(() => zaplanujUlub(0), 5000 * probaUlub);
     else { probaUlub = 0; wysylamUlub = false; return info("Ulubione są zapisane na tym urządzeniu. Wyślę je na pozostałe przy następnym otwarciu aplikacji.", true); }
   }
-  wysylamUlub = false; if (!probaUlub && Object.keys(ulubCzek).length) zaplanujUlub(3000);
+  wysylamUlub = false; if (!probaUlub && Object.keys(ulubCzek).length) zaplanujUlub(1000);
 }
 async function wczytajUlub() {
   if (!klucz) return;
@@ -163,7 +183,7 @@ function ocen(n, o) {
   const v = { o: oceny[n.l]?.o === o ? 0 : o, t: n.t, z: n.z, k: Math.floor(Date.now() / 1000) };
   if (v.o) oceny[n.l] = v; else delete oceny[n.l];
   czekajace[n.l] = v; doLokalnych("asz-oceny", oceny); doLokalnych("asz-czekajace", czekajace);
-  zaplanujOceny(6000);
+  zaplanujOceny(1500);
 }
 function zaplanujOceny(ms) { clearTimeout(zegarOcen); zegarOcen = setTimeout(wyslijOceny, ms); }
 async function pobierzOceny() {
@@ -184,15 +204,15 @@ async function wyslijOceny() {
     if (++probaOcen < 4) setTimeout(() => zaplanujOceny(0), 4000 * probaOcen);
     else { probaOcen = 0; info("Oceny czekają na wysłanie. Spróbuję ponownie przy następnym otwarciu aplikacji.", true); }
   }
-  wysylam = false; if (!probaOcen && Object.keys(czekajace).length) zaplanujOceny(6000);
+  wysylam = false; if (!probaOcen && Object.keys(czekajace).length) zaplanujOceny(1500);
 }
 async function wczytajOceny() {
   if (!klucz) return;
   try {
-    const { lista } = await pobierzOceny();
+    const { lista } = await pobierzOceny(), byly = JSON.stringify(oceny);
     oceny = Object.fromEntries(lista.map(({ u, ...v }) => [u, v]));
     for (const [u, v] of Object.entries(czekajace)) if (v.o) oceny[u] = v; else delete oceny[u];
-    doLokalnych("asz-oceny", oceny); rysujNewsy(); if (Object.keys(czekajace).length) zaplanujOceny(500);
+    if (JSON.stringify(oceny) !== byly) { doLokalnych("asz-oceny", oceny); wTle(); } if (Object.keys(czekajace).length) zaplanujOceny(500);
   } catch {}
 }
 const IKONY = {
@@ -227,6 +247,31 @@ const NAZWY = { wszystko: "Wszystko", newsy: "Newsy", x: "X", facebook: "Faceboo
 let dzial = "newsy", widziane = {}, progi = {};
 try { widziane = JSON.parse(localStorage.getItem("radar-widziane")) || {}; } catch {}
 progi = { ...widziane };
+// Co już widziałeś, jest wspólne dla urządzeń: wygrywa zawsze późniejsza godzina.
+let widzianeZdalne = null, zegarWidz = 0, wysylamWidz = false;
+const nowszeWidziane = () => widzianeZdalne && Object.keys(widziane).some(d => widziane[d] > (widzianeZdalne[d] || 0));
+function zaplanujWidziane() { if (nowszeWidziane() && !zegarWidz) zegarWidz = setTimeout(wyslijWidziane, 4000); }
+async function pobierzWidziane() {
+  try { const j = await api("widziane.json"); return { sha: j.sha, w: JSON.parse(z64(j.content)) }; }
+  catch (e) { if (e.kod === 404) return { w: {} }; throw e; }
+}
+function polaczWidziane(w) { widzianeZdalne = w; for (const d in w) if (d in DZIALY) widziane[d] = Math.max(widziane[d] || 0, +w[d] || 0); }
+async function wczytajWidziane(naStart) {
+  if (!klucz) return;
+  try {
+    const { w } = await pobierzWidziane(), byly = JSON.stringify(widziane); polaczWidziane(w);
+    if (naStart) progi = { ...widziane }; else if (JSON.stringify(widziane) !== byly) wTle();
+  } catch {}
+}
+async function wyslijWidziane() {
+  clearTimeout(zegarWidz); zegarWidz = 0; if (!klucz || wysylamWidz || !nowszeWidziane()) return;
+  wysylamWidz = true;
+  try {
+    const { sha, w } = await pobierzWidziane(); polaczWidziane(w);
+    if (nowszeWidziane()) { const t = { ...widziane }; await api("widziane.json", { method: "PUT", body: JSON.stringify({ message: "Obejrzane w aplikacji", content: do64(JSON.stringify(t) + "\n"), branch: GALAZ, ...(sha ? { sha } : {}) }) }); widzianeZdalne = t; }
+  } catch {}
+  wysylamWidz = false;
+}
 function dzialWpisu(z) {
   const t = `${z.nazwa} ${z.adres}`.toLowerCase();
   return /^x:| x(lista|profil):/.test(t) ? "x" : /facebook/.test(t) ? "facebook" : /tiktok/.test(t) ? "tiktok" : /wykop/.test(t) ? "wykop" : "newsy";
@@ -245,10 +290,10 @@ function rysujNewsy() {
   const wszystko = dzial === "wszystko";
   const mapa = new Map([...new Set(newsy.map(n => n.z))].map(z => [z, dzialZrodla(z)])), ulub = dzial === "ulubione", wDziale = ulub ? ulubione.map(u => ({ ...u, d: new Date(u.d) })) : wszystko ? newsy : newsy.filter(n => mapa.get(n.z) === dzial);
   const ile = {}, naj = {};
-  for (const n of newsy) { const d = mapa.get(n.z), t = +n.d || 0; naj[d] = Math.max(naj[d] || 0, t); if (t > (widziane[d] ?? Infinity)) { ile[d] = (ile[d] || 0) + 1; ile.wszystko = (ile.wszystko || 0) + 1; } }
+  for (const n of newsy) { const d = mapa.get(n.z), t = +n.d || 0; naj[d] = Math.max(naj[d] || 0, t); if (d !== dzial && t > (widziane[d] ?? Infinity)) { ile[d] = (ile[d] || 0) + 1; ile.wszystko = (ile.wszystko || 0) + 1; } }
   // Pierwsze otwarcie: wszystko, co już jest, uznajemy za widziane. Otwarta zakładka też jest widziana.
   if (newsy.length) for (const d in DZIALY) if (d !== "wszystko") if (d === dzial || wszystko ? !document.hidden : widziane[d] === undefined) widziane[d] = Math.max(widziane[d] || 0, naj[d] || 0);
-  try { localStorage.setItem("radar-widziane", JSON.stringify(widziane)); } catch {}
+  try { localStorage.setItem("radar-widziane", JSON.stringify(widziane)); } catch {} zaplanujWidziane();
   document.querySelectorAll("nav button").forEach(b => {
     const d = b.dataset.p; if (!(d in DZIALY)) return; b.querySelector(".liczba")?.remove();
     if (d !== dzial && !wszystko && ile[d]) { const l = el("span", { className: "liczba", textContent: ile[d] > 99 ? "99+" : ile[d] }); l.setAttribute("aria-label", `, nowych: ${ile[d]}`); b.append(l); }
@@ -314,8 +359,9 @@ $("zapisz").onclick = async () => {
   $("zapisz").disabled = true;
   try {
     for (const p of zmienione()) {
-      const t = tekst();
-      const j = await api(p, { method: "PUT", body: JSON.stringify({ message: "Zmiana w aplikacji ASZdziennik", content: do64(t), sha: pliki[p].sha, branch: GALAZ }) });
+      let t = tekst();
+      const wyslij = () => api(p, { method: "PUT", body: JSON.stringify({ message: "Zmiana w aplikacji ASZdziennik", content: do64(t), sha: pliki[p].sha, branch: GALAZ }) });
+      const j = await wyslij().catch(async e => { if (e.kod !== 409 && e.kod !== 422) throw e; await odswiezZrodla(); t = tekst(); return wyslij(); });
       pliki[p] = { sha: j.content.sha, stary: t };
     }
     ustawZrodla(); rysuj(); info("Zapisano. Nowe źródła zostaną sprawdzone w ciągu 2–3 minut.");
@@ -417,7 +463,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => pokaz(b.d
 function zapamietaj(k) { try { k ? localStorage.setItem("radar-klucz", k) : localStorage.removeItem("radar-klucz"); } catch {} klucz = k; }
 function polaczenie() {
   $("klucz").replaceChildren(el("h2", { textContent: "Zalogowano" }), el("p", { textContent: "Klucz jest zapisany tylko na tym urządzeniu. Źródła, oceny i wpisy leżą w prywatnym repozytorium." }),
-    el("p", { className: "pomoc", textContent: "Ulubione i oceny są wspólne dla wszystkich urządzeń, na których się zalogujesz. Tytuły, leady i linki do widgetów są publiczne." }),
+    el("p", { className: "pomoc", textContent: "Ulubione, oceny, źródła i liczniki nowych wpisów są wspólne dla wszystkich urządzeń, na których się zalogujesz. Tytuły, leady i linki do widgetów są publiczne." }),
     el("p", { className: "pomoc", textContent: `Zapytania do GitHuba z tego urządzenia w ostatniej godzinie: ${zapytania.filter(t => t > Date.now() - 36e5).length}.${limitKonta ? ` Całe konto: ${limitKonta.u} z ${limitKonta.z}, limit odnowi się o ${godz(limitKonta.od)}.` : ""}` }),
     el("button", { className: "btn lekki", textContent: "Wyloguj", onclick: async () => {
       if ((Object.keys(czekajace).length || Object.keys(ulubCzek).length) && !confirm("Część ulubionych lub ocen nie została jeszcze wysłana i zniknie. Wylogować mimo to?")) return;
@@ -443,14 +489,31 @@ $("ponow").onclick = () => location.reload();
 $("f-login").onsubmit = async e => {
   e.preventDefault(); const k = $("pole-klucz").value.replace(/\s/g, ""), b = $("f-login").querySelector("button"); if (!k) return;
   b.disabled = true; klucz = k;
-  try { await Promise.all(Object.keys(pliki).map(wczytajPlik)); zapamietaj(k); $("pole-klucz").value = ""; $("login").hidden = true; ustawZrodla(); rysuj(); zamek(false); odswiezWyniki(); wczytajOceny(); wczytajUlub(); }
+  try { await Promise.all(Object.keys(pliki).map(wczytajPlik)); zapamietaj(k); $("pole-klucz").value = ""; $("login").hidden = true; ustawZrodla(); rysuj(); zamek(false); await wczytajWidziane(true); odswiezWyniki(); wczytajOceny(); wczytajUlub(); }
   catch (x) { const opis = x.kod === 429 ? x.message : x.kod ? await diagnoza(k, x) : `Brak połączenia z GitHubem (${x.message || "nieznany błąd"}). Sprawdź internet i blokady reklam.`; klucz = null; logowanie(opis); }
   b.disabled = false;
 };
 window.addEventListener("beforeunload", e => { if (zmienione().length) e.preventDefault(); });
 start();
-document.addEventListener("visibilitychange", () => { if (!klucz || zastepczy || !$("login").hidden) return; if (!document.hidden) { odswiezWyniki(); wczytajOceny(); wczytajUlub(); } else { if (Object.keys(czekajace).length) { clearTimeout(zegarOcen); wyslijOceny(); } if (Object.keys(ulubCzek).length) { clearTimeout(zegarUlub); wyslijUlub(); } } });
-setInterval(() => { if (!document.hidden && klucz && !zastepczy && $("login").hidden) odswiezWyniki(); }, 600000);
+document.addEventListener("visibilitychange", () => { if (!klucz || zastepczy || !$("login").hidden) return; if (!document.hidden) { rysujNewsy(); synchronizuj(); if (Date.now() - zebrano > 45 * 6e4) odswiezWyniki(); } else { wyslijWidziane(); if (Object.keys(czekajace).length) { clearTimeout(zegarOcen); wyslijOceny(); } if (Object.keys(ulubCzek).length) { clearTimeout(zegarUlub); wyslijUlub(); } } });
+// Synchronizacja na bieżąco: co 10 s pytamy tylko, czy w repozytorium coś się zmieniło. Odpowiedź „bez zmian” (304) nie zużywa limitu GitHuba.
+let znacznik = "", stanRepo = "", sprawdzam = false, przerwaDo = 0;
+async function synchronizuj() {
+  if (document.hidden || !klucz || zastepczy || sprawdzam || !$("login").hidden || Date.now() < przerwaDo) return;
+  sprawdzam = true;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/commits/${GALAZ}`, { cache: "no-store", headers: { Accept: "application/vnd.github.sha", Authorization: `Bearer ${klucz}`, ...(znacznik ? { "If-None-Match": znacznik } : {}) } });
+    if (r.status !== 304) policz(r);
+    if (r.ok) {
+      const teraz = (await r.text()).trim();
+      if (teraz !== stanRepo) { await odswiezZrodla(); await Promise.all([odswiezWyniki(), wczytajOceny(), wczytajUlub(), wczytajWidziane()]); stanRepo = teraz; }
+      znacznik = r.headers.get("etag") || "";
+    } else if (r.status !== 304) przerwaDo = Math.max(Date.now() + 60000, r.headers.get("x-ratelimit-remaining") === "0" ? +r.headers.get("x-ratelimit-reset") * 1000 + 5000 : 0);
+  } catch { znacznik = ""; przerwaDo = Date.now() + 20000; }
+  sprawdzam = false;
+}
+setInterval(synchronizuj, 10000);
+setInterval(() => { if (!document.hidden && klucz && !zastepczy && $("login").hidden) { stanRepo = znacznik = ""; synchronizuj(); } }, 600000);
 
 // Nowa wersja aplikacji wczytuje się sama, gdy nic nie jest w trakcie edycji.
 const WERSJA = +(/v=(\d+)/.exec(document.querySelector('script[src^="app.js"]').src)?.[1] || 0);
