@@ -195,7 +195,7 @@ function rysujNewsy() {
   }));
   $("wiecej").hidden = w.length <= ilePokaz;
 }
-$("szukaj-n").oninput = $("z-newsow").onchange = () => { ilePokaz = 100; rysujNewsy(); };
+$("szukaj-n").oninput = $("z-newsow").onchange = () => { ilePokaz = 100; rysujNewsy(); scrollTo(0, 0); };
 $("wiecej").onclick = () => { ilePokaz += 100; rysujNewsy(); };
 function opisStanu(z) {
   const r = raport[z.nazwa];
@@ -313,7 +313,7 @@ function pokaz(p) {
   $("ulub").setAttribute("aria-pressed", wUlub); $("ulub").setAttribute("aria-label", wUlub ? "Wróć z ulubionych" : "Ulubione"); $("ulub").title = wUlub ? "Wróć" : "Ulubione";
   document.querySelectorAll("nav button").forEach(b => { const t = b.dataset.p === p; b.setAttribute("aria-selected", t); if (t) b.scrollIntoView({ block: "nearest", inline: "nearest" }); });
   const juz = dzial === p;
-  if (!juz) prog = widziane[p] ?? Infinity; dzial = p; ilePokaz = 100; $("szukaj-n").value = ""; $("z-newsow").value = ""; rysujNewsy();
+  if (!juz) prog = widziane[p] ?? Infinity; dzial = p; ilePokaz = 100; $("szukaj-n").value = ""; $("z-newsow").value = ""; rysujNewsy(); scrollTo(0, 0);
 }
 function ustawienia(u) {
   if (!$("panel").open) { info(""); $("panel").showModal(); }
