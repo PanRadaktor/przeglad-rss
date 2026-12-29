@@ -1,8 +1,8 @@
 // Powiadomienia ASZdziennika. Niczego nie zapisuje i nie podmienia: tylko pokazuje powiadomienie i otwiera aplikację.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
-self.addEventListener("push", e => e.waitUntil(self.registration.showNotification("ASZdziennik", {
-  body: "Przejrzyj najnowsze treści", icon: "ikona.png?v=2", tag: "asz-nowe", renotify: true, lang: "pl" })));
+self.addEventListener("push", e => e.waitUntil(self.registration.showNotification("Przejrzyj najnowsze treści", {   // nazwę aplikacji dopisuje system
+  icon: "ikona.png?v=2", tag: "asz-nowe", renotify: true, lang: "pl" })));
 self.addEventListener("notificationclick", e => {
   e.notification.close();
   e.waitUntil((async () => {
