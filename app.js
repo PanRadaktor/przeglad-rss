@@ -147,49 +147,54 @@ function reakcje(n) {
 }
 const bezOg = t => t.toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const DZIALY = {
+  wszystko: "Nie ma jeszcze żadnych wpisów z ostatniej doby.",
   newsy: "Kanał jest jeszcze pusty.",
   x: "Nie ma postów z X z ostatniej doby. Listę i profile dodasz w ustawieniach.",
   facebook: "Nie ma postów z Facebooka z ostatniej doby. Strony dodasz w ustawieniach.",
   tiktok: "Nie ma filmów z TikToka z ostatniej doby. Profile dodasz w ustawieniach.",
   wykop: "Nie ma wpisów z Wykopu z ostatniej doby. Sprawdź jego stan w ustawieniach.",
   ulubione: "Nie masz jeszcze ulubionych. Stuknij serduszko przy wpisie, a trafi tutaj i nie zniknie po dobie." };
-let dzial = "newsy", widziane = {}, prog = null;
+let dzial = "newsy", widziane = {}, progi = {};
 try { widziane = JSON.parse(localStorage.getItem("radar-widziane")) || {}; } catch {}
-prog = widziane.newsy ?? Infinity;
+progi = { ...widziane };
 function dzialWpisu(z) {
   const t = `${z.nazwa} ${z.adres}`.toLowerCase();
   return /^x:| x(lista|profil):/.test(t) ? "x" : /facebook/.test(t) ? "facebook" : /tiktok/.test(t) ? "tiktok" : /wykop/.test(t) ? "wykop" : "newsy";
 }
+// Nowość liczymy względem zakładki, z której pochodzi wpis, także na liście „Wszystko”.
+const nowyWpis = n => +n.d > (progi[dzialZrodla(n.z)] ?? Infinity);
 const dzialZrodla = nazwa => dzialWpisu(linie.filter(l => l !== null).map(czytaj).find(z => z && z.nazwa === nazwa) || { nazwa, adres: "" });
 function kafelek(n, ulub) {
-  const konto = /tiktok\.com\/@([\w.]+)/.exec(n.l)?.[1], opis = n.t.replace(/^.*? na TikToku: /, ""), nowy = !ulub && +n.d > prog;
+  const konto = /tiktok\.com\/@([\w.]+)/.exec(n.l)?.[1], opis = n.t.replace(/^.*? na TikToku: /, ""), nowy = !ulub && nowyWpis(n);
   const a = el("a", { className: "film", target: "_blank", rel: "noopener noreferrer" }); if (/^https?:\/\//.test(n.l)) a.href = n.l;
   if (n.i.startsWith("https://")) { const o = el("img", { alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" }); o.onerror = () => o.remove(); o.src = n.i; a.append(o); }
   a.append(el("div", { className: "podpis" }, el("strong", { textContent: konto ? "@" + konto : n.z }), el("span", { textContent: opis === "nowy film" ? "Bez opisu" : opis })));
   return el("li", { className: nowy ? "nowy" : "" }, a, el("div", { className: "cichy", textContent: n.d.toLocaleString("pl-PL", { weekday: "short", hour: "2-digit", minute: "2-digit" }) }), reakcje(n));
 }
 function rysujNewsy() {
-  const mapa = new Map([...new Set(newsy.map(n => n.z))].map(z => [z, dzialZrodla(z)])), ulub = dzial === "ulubione", wDziale = ulub ? ulubione.map(u => ({ ...u, d: new Date(u.d) })) : newsy.filter(n => mapa.get(n.z) === dzial);
+  const wszystko = dzial === "wszystko";
+  const mapa = new Map([...new Set(newsy.map(n => n.z))].map(z => [z, dzialZrodla(z)])), ulub = dzial === "ulubione", wDziale = ulub ? ulubione.map(u => ({ ...u, d: new Date(u.d) })) : wszystko ? newsy : newsy.filter(n => mapa.get(n.z) === dzial);
   const ile = {}, naj = {};
-  for (const n of newsy) { const d = mapa.get(n.z), t = +n.d || 0; naj[d] = Math.max(naj[d] || 0, t); if (t > (widziane[d] ?? Infinity)) ile[d] = (ile[d] || 0) + 1; }
+  for (const n of newsy) { const d = mapa.get(n.z), t = +n.d || 0; naj[d] = Math.max(naj[d] || 0, t); if (t > (widziane[d] ?? Infinity)) { ile[d] = (ile[d] || 0) + 1; ile.wszystko = (ile.wszystko || 0) + 1; } }
   // Pierwsze otwarcie: wszystko, co już jest, uznajemy za widziane. Otwarta zakładka też jest widziana.
-  if (newsy.length) for (const d in DZIALY) if (d === dzial ? !document.hidden : widziane[d] === undefined) widziane[d] = Math.max(widziane[d] || 0, naj[d] || 0);
+  if (newsy.length) for (const d in DZIALY) if (d !== "wszystko") if (d === dzial || wszystko ? !document.hidden : widziane[d] === undefined) widziane[d] = Math.max(widziane[d] || 0, naj[d] || 0);
   try { localStorage.setItem("radar-widziane", JSON.stringify(widziane)); } catch {}
   document.querySelectorAll("nav button").forEach(b => {
     const d = b.dataset.p; if (!(d in DZIALY)) return; b.querySelector(".liczba")?.remove();
-    if (d !== dzial && ile[d]) { const l = el("span", { className: "liczba", textContent: ile[d] > 99 ? "99+" : ile[d] }); l.setAttribute("aria-label", `, nowych: ${ile[d]}`); b.append(l); }
+    if (d !== dzial && !wszystko && ile[d]) { const l = el("span", { className: "liczba", textContent: ile[d] > 99 ? "99+" : ile[d] }); l.setAttribute("aria-label", `, nowych: ${ile[d]}`); b.append(l); }
   });
   const byl = $("z-newsow").value, nz = [...new Set(wDziale.map(n => n.z).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pl"));
   $("z-newsow").replaceChildren(new Option("Wszystkie źródła", ""), ...nz.map(n => new Option(n, n))); $("z-newsow").value = nz.includes(byl) ? byl : "";
   $("z-newsow").hidden = nz.length < 2; $("szukaj-n").hidden = !wDziale.length;
   const q = bezOg($("szukaj-n").value.trim()), z = $("z-newsow").value, w = wDziale.filter(n => (!z || n.z === z) && (!q || bezOg(n.t).includes(q)));
-  const noweTu = ulub ? 0 : w.filter(n => +n.d > prog).length;
+  const swiezy = n => +n.d > (progi[mapa.get(n.z)] ?? Infinity);
+  const noweTu = ulub ? 0 : w.filter(swiezy).length;
   $("ile-n").textContent = w.length ? `${ulub ? "Zapisanych" : "Wpisów z ostatniej doby"}: ${w.length}${noweTu ? `, nowych od ostatniej wizyty: ${noweTu}` : ""}` : wDziale.length ? "Nic nie pasuje. Zmień hasło albo źródło." : DZIALY[dzial];
-  $("newsy").className = dzial === "tiktok" ? "kafelki" : ulub ? "kafelki mieszane" : "";
+  $("newsy").className = dzial === "tiktok" ? "kafelki" : ulub ? "kafelki mieszane" : wszystko ? "krotko" : "";
   $("newsy").replaceChildren(...w.slice(0, ilePokaz).map(n => {
     if (dzial === "tiktok" || ulub && /tiktok\.com\//.test(n.l)) return kafelek(n, ulub);
     const a = el("a", { textContent: n.t, target: "_blank", rel: "noopener noreferrer" }); if (/^https?:\/\//.test(n.l)) a.href = n.l;
-    const w = el("li", { className: !ulub && +n.d > prog ? "nowy" : "" }, el("div", {}, a, el("div", { className: "cichy", textContent: n.d.toLocaleString("pl-PL", { weekday: "short", ...(ulub ? { day: "numeric", month: "long" } : {}), hour: "2-digit", minute: "2-digit" }) }), reakcje(n)));
+    const w = el("li", { className: !ulub && swiezy(n) ? "nowy" : "" }, el("div", {}, a, el("div", { className: "cichy", textContent: n.d.toLocaleString("pl-PL", { weekday: "short", ...(ulub ? { day: "numeric", month: "long" } : {}), hour: "2-digit", minute: "2-digit" }) }), reakcje(n)));
     if (n.i.startsWith("https://")) { const o = el("img", { alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" }); o.onerror = () => o.remove(); o.src = n.i; w.append(o); }
     return w;
   }));
@@ -313,7 +318,7 @@ function pokaz(p) {
   $("ulub").setAttribute("aria-pressed", wUlub); $("ulub").setAttribute("aria-label", wUlub ? "Wróć z ulubionych" : "Ulubione"); $("ulub").title = wUlub ? "Wróć" : "Ulubione";
   document.querySelectorAll("nav button").forEach(b => { const t = b.dataset.p === p; b.setAttribute("aria-selected", t); if (t) b.scrollIntoView({ block: "nearest", inline: "nearest" }); });
   const juz = dzial === p;
-  if (!juz) prog = widziane[p] ?? Infinity; dzial = p; ilePokaz = 100; $("szukaj-n").value = ""; $("z-newsow").value = ""; rysujNewsy(); scrollTo(0, 0);
+  if (!juz) progi = { ...widziane }; dzial = p; ilePokaz = 100; $("szukaj-n").value = ""; $("z-newsow").value = ""; rysujNewsy(); scrollTo(0, 0);
 }
 function ustawienia(u) {
   if (!$("panel").open) { info(""); $("panel").showModal(); }
