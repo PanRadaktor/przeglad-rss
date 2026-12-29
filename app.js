@@ -149,8 +149,8 @@ const bezOg = t => t.toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(
 const DZIALY = {
   newsy: "Kanał jest jeszcze pusty.",
   x: "Nie ma postów z X z ostatniej doby. Listę i profile dodasz w ustawieniach.",
-  facebook: "Facebook nie jest jeszcze podłączony. Strony możesz już zapisywać w ustawieniach.",
-  tiktok: "TikTok nie jest jeszcze podłączony. Profile możesz już zapisywać w ustawieniach.",
+  facebook: "Nie ma postów z Facebooka z ostatniej doby. Strony dodasz w ustawieniach.",
+  tiktok: "Nie ma filmów z TikToka z ostatniej doby. Profile dodasz w ustawieniach.",
   wykop: "Nie ma wpisów z Wykopu z ostatniej doby. Sprawdź jego stan w ustawieniach.",
   reddit: "Nie ma wpisów z Reddita z ostatniej doby. Sprawdź jego stan w ustawieniach.",
   ulubione: "Nie masz jeszcze ulubionych. Stuknij serduszko przy wpisie, a trafi tutaj i nie zniknie po dobie." };
@@ -195,8 +195,8 @@ function opisStanu(z) {
   if (!r) return ["Jeszcze niesprawdzone", "cichy"];
   if (r.stan === "OK") return [`Działa, wpisów: ${r.n}`, "cichy ok"];
   if (r.stan === "CZEKA") return [/^(x(lista|profil)|facebook|tiktok):/.test(z.adres) ? r.uwagi[0].toUpperCase() + r.uwagi.slice(1) : "Czeka na swoją kolej", "cichy"];
-  if (r.stan === "PUSTY") return ["Działa, ale teraz jest pusty", "cichy"];
-  return [`Nie działa: ${/APIFY_TOKEN/.test(r.uwagi) ? "brakuje klucza Apify" : /401/.test(r.uwagi) && /^x(lista|profil):/.test(z.adres) ? "Apify odrzuca klucz" : /40[13]/.test(r.uwagi) ? "portal blokuje dostęp" : /429/.test(r.uwagi) ? "serwis chwilowo odmawia": /404/.test(r.uwagi) ? "zły adres" : /Parse/.test(r.uwagi) ? "to nie jest kanał RSS" : r.uwagi}`, "cichy blad"];
+  if (r.stan === "PUSTY") return [/^(facebook|tiktok):/.test(z.adres) ? "Brak nowych postów. Jeśli to się powtarza, sprawdź nazwę" : "Działa, ale teraz jest pusty", "cichy"];
+  return [`Nie działa: ${/APIFY_TOKEN/.test(r.uwagi) ? "brakuje klucza Apify" : /401/.test(r.uwagi) && /^(x(lista|profil)|facebook|tiktok):/.test(z.adres) ? "Apify odrzuca klucz" : /402/.test(r.uwagi) ? "wyczerpany limit Apify" : /40[13]/.test(r.uwagi) ? "portal blokuje dostęp" : /429/.test(r.uwagi) ? "serwis chwilowo odmawia": /404/.test(r.uwagi) ? "zły adres" : /Parse/.test(r.uwagi) ? "to nie jest kanał RSS" : r.uwagi}`, "cichy blad"];
 }
 let sekcja = "newsy";
 const adresWidoczny = a => a.replace(/^xprofil:\s*@?/, "x.com/").replace(/^xlista:\s*/, "x.com/i/lists/").replace(/^facebook:\s*/, "facebook.com/").replace(/^tiktok:\s*@?/, "tiktok.com/@").replace(/^google:\s*site:/, "Google News: ").replace(/^google:\s*/, "Google News: ");
@@ -236,7 +236,7 @@ $("zapisz").onclick = async () => {
 $("cofnij").onclick = () => { ustawZrodla(); rysuj(); };
 $("szukaj").oninput = rysuj;
 
-const LIMIT_PROFILI = 30;
+const LIMITY = { xprofil: 30, facebook: 15, tiktok: 15 };
 // Pole: etykieta, przykład, podpowiedź. „nazwa” pokazuje drugie pole, reszta nazywa się sama.
 const SEKCJE = {
   newsy: { tytul: "Dodaj źródło newsów", typy: {
@@ -246,8 +246,8 @@ const SEKCJE = {
   x: { tytul: "Dodaj z X", typy: {
     xlista: ["Lista", "Link do listy na X", "https://x.com/i/lists/123…", "Lista musi być publiczna. Pobieram z niej 25 najnowszych postów 3 razy dziennie w dni robocze."],
     xprofil: ["Profile", "Profile z X", "@profil lub link, może być kilka", "Profile zapiszą się, ale ich posty nie są jeszcze podłączone. Na razie dodawaj je do swojej listy na X."] } },
-  facebook: { tytul: "Dodaj strony z Facebooka", typy: { facebook: ["Strony", "Strony z Facebooka", "nazwa strony lub link, może być kilka", "Strony zapiszą się, ale Facebook nie jest jeszcze podłączony."] } },
-  tiktok: { tytul: "Dodaj profile z TikToka", typy: { tiktok: ["Profile", "Profile z TikToka", "@profil lub link, może być kilka", "Profile zapiszą się, ale TikTok nie jest jeszcze podłączony."] } },
+  facebook: { tytul: "Dodaj strony z Facebooka", typy: { facebook: ["Strony", "Strony z Facebooka", "nazwa strony lub link, może być kilka", "Działają publiczne strony, do 15. Prywatnych profili i grup nie da się pobrać."] } },
+  tiktok: { tytul: "Dodaj profile z TikToka", typy: { tiktok: ["Profile", "Profile z TikToka", "@profil lub link, może być kilka", "Działają publiczne profile, do 15."] } },
   wykop: { tytul: "Dodaj kanał z Wykopu", typy: { wykop: ["Kanał RSS", "Adres kanału RSS z Wykopu", "https://wykop.pl/…", "Strona główna Wykopu jest już podłączona. Tu dodasz inny kanał RSS z tego serwisu.", true] } },
   reddit: { tytul: "Dodaj społeczności z Reddita", typy: { reddit: ["Społeczności", "Społeczności z Reddita", "r/Polska lub link, może być kilka", "Reddit często odmawia pobierania, więc część społeczności może nie działać."] } } };
 const PROFILE = {
@@ -272,7 +272,7 @@ $("dodaj").onsubmit = e => {
     }
     if (nieznane.length) return info(`Nie rozpoznaję: ${nieznane.slice(0, 3).join(", ")}. Wpisz samą nazwę albo wklej link.`, true);
     if (!nowe.length) return info(byly ? "To już jest na liście." : "Wpisz przynajmniej jedną nazwę.", true);
-    if (typ === "xprofil" && mam.filter(z => z.adres.startsWith("xprofil:")).length + nowe.length > LIMIT_PROFILI) return info(`Możesz mieć najwyżej ${LIMIT_PROFILI} profili z X.`, true);
+    if (LIMITY[typ] && mam.filter(z => z.adres.startsWith(typ + ":")).length + nowe.length > LIMITY[typ]) return info(`Możesz mieć tu najwyżej ${LIMITY[typ]} pozycji, bo tyle mieści darmowy limit.`, true);
   } else {
     let nazwa = $("nazwa").value.replace(/[|\r\n]/g, " ").trim(), adres;
     if (typ === "xlista") {
