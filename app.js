@@ -1,0 +1,310 @@
+"use strict";
+const REPO = "PanRadaktor/aszdziennik-dane", GALAZ = "main";   // prywatne: bez klucza nic się nie wczyta
+const API = `https://api.github.com/repos/${REPO}/contents/`;
+const $ = id => document.getElementById(id);
+const el = (t, wl = {}, ...dz) => { const e = Object.assign(document.createElement(t), wl); e.append(...dz); return e; };
+let klucz = null; try { klucz = localStorage.getItem("radar-klucz"); } catch {}
+const pliki = { "zrodla.txt": { sha: null, stary: "" } };
+let linie = [], stare = new Set(), raport = {}, zebrano = 0, dzwonie = false;
+
+const WZ = /^(#\s*)?(wszystko|filtr)\s*\|([^|]+)\|(.+)$/;
+const czytaj = l => { const m = WZ.exec(l.trim()); return m && { on: !m[1], tryb: m[2], nazwa: m[3].trim(), adres: m[4].trim() }; };
+const pisz = z => `${z.on ? "" : "# "}${z.tryb} | ${z.nazwa} | ${z.adres}`;
+const tekst = () => linie.filter(l => l !== null).join("\n").replace(/\n*$/, "\n");
+const z64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, "")), c => c.charCodeAt(0)));
+const do64 = s => { let b = ""; for (const x of new TextEncoder().encode(s)) b += String.fromCharCode(x); return btoa(b); };
+
+function info(t, blad) { for (const [i, tu] of [["info", !$("panel").open], ["info-u", $("panel").open]]) { $(i).textContent = tu ? t : ""; $(i).className = blad ? "info blad" : "info"; $(i).hidden = !tu || !t; } if (t && $("panel").open) $("info-u").scrollIntoView({ block: "nearest" }); }
+
+async function api(plik, opcje = {}) {
+  const r = await fetch(API + plik + (opcje.method ? "" : `?ref=${GALAZ}`), { cache: "no-store", ...opcje,
+    headers: { Accept: opcje.raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", Authorization: `Bearer ${klucz}` } });
+  if (r.ok) return opcje.raw ? r.text() : r.json();
+  const e = new Error(); e.kod = r.status;
+  e.message = r.status === 401 ? "GitHub nie rozpoznaje tego klucza. Skopiuj go jeszcze raz w całości: zaczyna się od github_pat_."
+    : r.status === 404 ? "Klucz jest prawidłowy, ale nie ma dostępu do repozytorium aszdziennik-dane. Popraw to na GitHubie: „Repository access”, „Only select repositories”, aszdziennik-dane."
+    : r.status === 403 ? "Klucz nie ma potrzebnego uprawnienia. Popraw to na GitHubie: „Contents” ustaw na „Read and write”."
+    : r.status === 409 || r.status === 422 ? "Plik zmienił się w międzyczasie. Odśwież stronę i wprowadź zmiany jeszcze raz."
+    : `GitHub odpowiedział błędem ${r.status}. Spróbuj za chwilę.`;
+  throw e;
+}
+const pobierz = plik => api(plik, { raw: true });
+async function wczytajPlik(plik) {
+  let t, sha = null;
+  { const j = await api(plik); t = z64(j.content); sha = j.sha; }
+  pliki[plik] = { sha, stary: t.replace(/\r/g, "").replace(/\n*$/, "\n") };
+}
+function ustawZrodla() { linie = pliki["zrodla.txt"].stary.replace(/\n$/, "").split("\n"); stare = new Set(linie); }
+
+const zamek = z => document.body.classList.toggle("zamkniete", z);
+async function start() {
+  if (!klucz) return logowanie();
+  try { await Promise.all(Object.keys(pliki).map(wczytajPlik)); ustawZrodla(); rysuj(); }
+  catch (e) {
+    if ([401, 403, 404].includes(e.kod)) return logowanie(e.message);
+    return logowanie(e.kod ? e.message : "Brak internetu. Sprawdź połączenie i spróbuj ponownie.", true);
+  }
+  zamek(false); odswiezWyniki(); wczytajOceny();
+}
+async function odswiezWyniki() {
+  try {
+    const md = await pobierz("raport.md"); raport = {};
+    for (const w of md.split("\n")) { const c = w.split("|").map(x => x.trim()); if (c.length >= 7 && /^\d+$/.test(c[3])) raport[c[1]] = { stan: c[2], n: c[3], nowe: c[4], uwagi: c[5] }; }
+    const m = /(\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC/.exec(md);
+    zebrano = m ? +new Date(`${m[1]}T${m[2]}Z`) : 0;
+    const kiedy = m ? new Date(`${m[1]}T${m[2]}Z`).toLocaleString("pl-PL", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "";
+    const s = Object.values(raport), zle = s.filter(x => x.stan === "BŁĄD").length;
+    $("stan").textContent = `${kiedy[0]?.toUpperCase() ?? ""}${kiedy.slice(1)}. ${zle ? `Źródła z błędem: ${zle}.` : "Bez błędów."}`;
+    rysuj(); if (zebrano && Date.now() - zebrano > 45 * 6e4) obudz();
+  } catch { $("stan").textContent = "Raport jest chwilowo niedostępny"; }
+  try {
+    const x = new DOMParser().parseFromString(await pobierz("feed.xml"), "text/xml"), g = (i, n) => i.querySelector(n)?.textContent || "";
+    newsy = [...x.querySelectorAll("item")].filter(i => g(i, "category") !== "Oceny").map(i => ({ t: g(i, "title"), l: g(i, "link"), z: g(i, "category"), i: i.querySelector("enclosure")?.getAttribute("url") || "", d: new Date(g(i, "pubDate")) }));
+    rysujNewsy();
+  } catch {}
+}
+// Zapas dla harmonogramu GitHuba: zmiana pliku budzik.txt uruchamia zbieranie od razu.
+async function obudz(recznie) {
+  if (dzwonie) return; dzwonie = true; $("zbierz").disabled = true;
+  try {
+    const j = await api("budzik.txt"), ostatnio = +z64(j.content) || 0;
+    if (Date.now() - ostatnio > (recznie ? 3 : 30) * 6e4)
+      await api("budzik.txt", { method: "PUT", body: JSON.stringify({ message: "Zbieranie na żądanie z aplikacji", content: do64(Date.now() + "\n"), sha: j.sha, branch: GALAZ }) });
+    $("stan").textContent = "Zbieram nowe wpisy. Pojawią się za około 2 minuty.";
+    setTimeout(() => { dzwonie = false; $("zbierz").disabled = false; odswiezWyniki(); }, 120000);
+  } catch (e) { dzwonie = false; $("zbierz").disabled = false; if (recznie) info(e.message || "Brak internetu. Spróbuj za chwilę.", true); }
+}
+$("zbierz").onclick = () => obudz(true);
+let newsy = [], ilePokaz = 100;
+// Serduszka zostają na tym urządzeniu. Kciuki idą do oceny.json w repozytorium, skąd czyta je model.
+const zLokalnych = (k, pusty) => { try { return JSON.parse(localStorage.getItem(k)) || pusty; } catch { return pusty; } };
+const doLokalnych = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+let ulubione = zLokalnych("asz-ulubione", []), oceny = zLokalnych("asz-oceny", {}), czekajace = zLokalnych("asz-czekajace", {});
+let zegarOcen = 0, wysylam = false, probaOcen = 0;
+function serce(n) {
+  const jest = ulubione.some(u => u.l === n.l), byly = ulubione;
+  ulubione = jest ? ulubione.filter(u => u.l !== n.l) : [{ t: n.t, l: n.l, z: n.z, i: n.i, d: +n.d, k: Date.now() }, ...ulubione];
+  if (!doLokalnych("asz-ulubione", ulubione)) { ulubione = byly; info("Nie udało się zapisać. Pamięć przeglądarki jest pełna albo wyłączona.", true); }
+}
+function ocen(n, o) {
+  const v = { o: oceny[n.l]?.o === o ? 0 : o, t: n.t, z: n.z, k: Math.floor(Date.now() / 1000) };
+  if (v.o) oceny[n.l] = v; else delete oceny[n.l];
+  czekajace[n.l] = v; doLokalnych("asz-oceny", oceny); doLokalnych("asz-czekajace", czekajace);
+  zaplanujOceny(6000);
+}
+function zaplanujOceny(ms) { clearTimeout(zegarOcen); zegarOcen = setTimeout(wyslijOceny, ms); }
+async function pobierzOceny() {
+  try { const j = await api("oceny.json"); return { sha: j.sha, lista: JSON.parse(z64(j.content)).oceny || [] }; }
+  catch (e) { if (e.kod === 404) return { lista: [] }; throw e; }
+}
+async function wyslijOceny() {
+  const paczka = { ...czekajace }; if (!klucz || wysylam || !Object.keys(paczka).length) return;
+  wysylam = true;
+  try {
+    const { sha, lista } = await pobierzOceny(), mapa = new Map(lista.map(x => [x.u, x]));
+    for (const [u, v] of Object.entries(paczka)) if (v.o) mapa.set(u, { u, ...v }); else mapa.delete(u);
+    const nowa = [...mapa.values()].sort((a, b) => b.k - a.k).slice(0, 400);
+    await api("oceny.json", { method: "PUT", body: JSON.stringify({ message: "Oceny z aplikacji", content: do64(JSON.stringify({ oceny: nowa }, null, 1) + "\n"), branch: GALAZ, ...(sha ? { sha } : {}) }) });
+    for (const u in paczka) if (czekajace[u]?.k === paczka[u].k && czekajace[u].o === paczka[u].o) delete czekajace[u];
+    doLokalnych("asz-czekajace", czekajace); probaOcen = 0;
+  } catch (e) {
+    if (++probaOcen < 4) setTimeout(() => zaplanujOceny(0), 4000 * probaOcen);
+    else { probaOcen = 0; info("Oceny czekają na wysłanie. Spróbuję ponownie przy następnym otwarciu aplikacji.", true); }
+  }
+  wysylam = false; if (!probaOcen && Object.keys(czekajace).length) zaplanujOceny(6000);
+}
+async function wczytajOceny() {
+  if (!klucz) return;
+  try {
+    const { lista } = await pobierzOceny();
+    oceny = Object.fromEntries(lista.map(({ u, ...v }) => [u, v]));
+    for (const [u, v] of Object.entries(czekajace)) if (v.o) oceny[u] = v; else delete oceny[u];
+    doLokalnych("asz-oceny", oceny); rysujNewsy(); if (Object.keys(czekajace).length) zaplanujOceny(500);
+  } catch {}
+}
+const IKONY = {
+  serce: "M12 20.5S3.5 15.6 3.5 9.4A4.7 4.7 0 0 1 12 6.7a4.7 4.7 0 0 1 8.5 2.7c0 6.2-8.5 11.1-8.5 11.1z",
+  gora: "M7 10.5v10H3.8v-10zM7 10.5 11.2 3a2.4 2.4 0 0 1 2.4 2.8l-.6 3.2h5.3a2 2 0 0 1 2 2.4l-1.4 7.3a2 2 0 0 1-2 1.8H7",
+  dol: "M7 13.5v-10H3.8v10zM7 13.5 11.2 21a2.4 2.4 0 0 0 2.4-2.8L13 15h5.3a2 2 0 0 0 2-2.4l-1.4-7.3a2 2 0 0 0-2-1.8H7" };
+function guzik(ikona, nazwa, wcisniety, klik) {
+  const b = el("button", { type: "button", className: "reakcja", title: nazwa, onclick: klik }), s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", IKONY[ikona]); s.append(p); b.append(s);
+  b.setAttribute("aria-label", nazwa); b.setAttribute("aria-pressed", wcisniety); return b;
+}
+function reakcje(n) {
+  const r = el("div", { className: "reakcje" });
+  const rysuj1 = fokus => {
+    const o = oceny[n.l]?.o;
+    r.replaceChildren(guzik("serce", "Ulubione", ulubione.some(u => u.l === n.l), () => { serce(n); dzial === "ulubione" ? rysujNewsy() : rysuj1(0); }),
+      guzik("gora", "Pasuje mi, więcej takich", o === 1, () => { ocen(n, 1); rysuj1(1); }), guzik("dol", "Nie pasuje mi, mniej takich", o === -1, () => { ocen(n, -1); rysuj1(2); }));
+    if (fokus !== undefined) r.children[fokus].focus({ preventScroll: true });
+  };
+  rysuj1(); return r;
+}
+const bezOg = t => t.toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const DZIALY = {
+  newsy: "Kanał jest jeszcze pusty.",
+  x: "Nie ma jeszcze postów z X. Pobierają się 3 razy dziennie w dni robocze. Jeśli to trwa dłużej, sprawdź stan listy w ustawieniach.",
+  facebook: "Facebook nie jest jeszcze podłączony.",
+  tiktok: "TikTok nie jest jeszcze podłączony.",
+  wykop: "Nie ma wpisów z Wykopu z ostatniej doby. Sprawdź jego stan w ustawieniach.",
+  reddit: "Nie ma wpisów z Reddita z ostatniej doby. Sprawdź jego stan w ustawieniach.",
+  ulubione: "Nie masz jeszcze ulubionych. Stuknij serduszko przy wpisie, a trafi tutaj i nie zniknie po dobie." };
+let dzial = "newsy", widziane = {}, prog = null;
+try { widziane = JSON.parse(localStorage.getItem("radar-widziane")) || {}; } catch {}
+prog = widziane.newsy ?? Infinity;
+function dzialZrodla(nazwa) {
+  const z = linie.filter(l => l !== null).map(czytaj).find(z => z && z.nazwa === nazwa), t = `${nazwa} ${z ? z.adres : ""}`.toLowerCase();
+  return /^x:|xlista:/.test(t) || t.includes(" xlista:") ? "x" : /facebook/.test(t) ? "facebook" : /tiktok/.test(t) ? "tiktok" : /wykop/.test(t) ? "wykop" : /reddit/.test(t) ? "reddit" : "newsy";
+}
+function rysujNewsy() {
+  const mapa = new Map([...new Set(newsy.map(n => n.z))].map(z => [z, dzialZrodla(z)])), ulub = dzial === "ulubione", wDziale = ulub ? ulubione.map(u => ({ ...u, d: new Date(u.d) })) : newsy.filter(n => mapa.get(n.z) === dzial);
+  const ile = {}, naj = {};
+  for (const n of newsy) { const d = mapa.get(n.z), t = +n.d || 0; naj[d] = Math.max(naj[d] || 0, t); if (t > (widziane[d] ?? Infinity)) ile[d] = (ile[d] || 0) + 1; }
+  // Pierwsze otwarcie: wszystko, co już jest, uznajemy za widziane. Otwarta zakładka też jest widziana.
+  if (newsy.length) for (const d in DZIALY) if (d === dzial ? !document.hidden : widziane[d] === undefined) widziane[d] = Math.max(widziane[d] || 0, naj[d] || 0);
+  try { localStorage.setItem("radar-widziane", JSON.stringify(widziane)); } catch {}
+  document.querySelectorAll("nav button").forEach(b => {
+    const d = b.dataset.p; if (!(d in DZIALY)) return; b.querySelector(".liczba")?.remove();
+    if (d !== dzial && ile[d]) { const l = el("span", { className: "liczba", textContent: ile[d] > 99 ? "99+" : ile[d] }); l.setAttribute("aria-label", `, nowych: ${ile[d]}`); b.append(l); }
+  });
+  const byl = $("z-newsow").value, nz = [...new Set(wDziale.map(n => n.z).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pl"));
+  $("z-newsow").replaceChildren(new Option("Wszystkie źródła", ""), ...nz.map(n => new Option(n, n))); $("z-newsow").value = nz.includes(byl) ? byl : "";
+  $("z-newsow").hidden = nz.length < 2; $("szukaj-n").hidden = !wDziale.length;
+  const q = bezOg($("szukaj-n").value.trim()), z = $("z-newsow").value, w = wDziale.filter(n => (!z || n.z === z) && (!q || bezOg(n.t).includes(q)));
+  const noweTu = ulub ? 0 : w.filter(n => +n.d > prog).length;
+  $("ile-n").textContent = w.length ? `${ulub ? "Zapisanych" : "Wpisów z ostatniej doby"}: ${w.length}${noweTu ? `, nowych od ostatniej wizyty: ${noweTu}` : ""}` : wDziale.length ? "Nic nie pasuje. Zmień hasło albo źródło." : DZIALY[dzial];
+  $("newsy").replaceChildren(...w.slice(0, ilePokaz).map(n => {
+    const a = el("a", { textContent: n.t, target: "_blank", rel: "noopener noreferrer" }); if (/^https?:\/\//.test(n.l)) a.href = n.l;
+    const w = el("li", { className: !ulub && +n.d > prog ? "nowy" : "" }, el("div", {}, a, el("div", { className: "cichy", textContent: n.d.toLocaleString("pl-PL", { weekday: "short", ...(ulub ? { day: "numeric", month: "long" } : {}), hour: "2-digit", minute: "2-digit" }) }), reakcje(n)));
+    if (n.i.startsWith("https://")) { const o = el("img", { alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" }); o.onerror = () => o.remove(); o.src = n.i; w.append(o); }
+    return w;
+  }));
+  $("wiecej").hidden = w.length <= ilePokaz;
+}
+$("szukaj-n").oninput = $("z-newsow").onchange = () => { ilePokaz = 100; rysujNewsy(); };
+$("wiecej").onclick = () => { ilePokaz += 100; rysujNewsy(); };
+function opisStanu(z) {
+  const r = raport[z.nazwa];
+  if (!z.on) return ["Wyłączone", "cichy"];
+  if (!r) return ["Jeszcze niesprawdzone", "cichy"];
+  if (r.stan === "OK") return [`Działa, wpisów: ${r.n}`, "cichy ok"];
+  if (r.stan === "CZEKA") return [z.adres.startsWith("xlista:") ? r.uwagi : "Czeka na swoją kolej", "cichy"];
+  if (r.stan === "PUSTY") return ["Działa, ale teraz jest pusty", "cichy"];
+  return [`Nie działa: ${/401/.test(r.uwagi) && z.adres.startsWith("xlista:") ? "Apify odrzuca klucz" : /40[13]/.test(r.uwagi) ? "portal blokuje dostęp" : /404/.test(r.uwagi) ? "zły adres" : /Parse/.test(r.uwagi) ? "to nie jest kanał RSS" : r.uwagi}`, "cichy blad"];
+}
+function rysuj() {
+  const q = $("szukaj").value.trim().toLowerCase(), w = [];
+  linie.forEach((l, i) => {
+    const z = l !== null && czytaj(l); if (!z || (q && !(z.nazwa + z.adres).toLowerCase().includes(q))) return;
+    const zmien = p => { linie[i] = pisz({ ...z, ...p }); rysuj(); };
+    const [t, k] = opisStanu(z);
+    const c = el("input", { type: "checkbox", checked: z.on, onchange: e => zmien({ on: e.target.checked }) }); c.setAttribute("aria-label", `Włączone: ${z.nazwa}`);
+    const u = el("button", { className: "usun", textContent: "Usuń", onclick: () => { linie[i] = null; rysuj(); } }); u.setAttribute("aria-label", `Usuń ${z.nazwa}`);
+    w.push(el("li", { className: `${stare.has(l) ? "" : "zmiana"} ${z.on ? "" : "off"}` }, c,
+      el("div", {}, el("div", { className: "nazwa", textContent: z.nazwa }), el("div", { className: "cichy adres", textContent: z.adres, title: z.adres }), el("div", { className: k, textContent: t })), u));
+  });
+  $("lista").replaceChildren(...(w.length ? w.reverse() : [el("li", { textContent: q ? "Nic nie pasuje do wyszukiwania." : "Lista jest pusta." })]));
+  pasek();
+}
+const zmienione = () => linie.length && tekst() !== pliki["zrodla.txt"].stary ? ["zrodla.txt"] : [];
+function pasek() { const z = zmienione(); $("ustaw").classList.toggle("zmiany", z.length > 0); $("ustaw").setAttribute("aria-label", z.length ? "Ustawienia, masz niezapisane zmiany" : "Ustawienia"); $("pasek").hidden = !z.length; $("ile").textContent = "Masz niezapisane zmiany"; }
+
+$("zapisz").onclick = async () => {
+  $("zapisz").disabled = true;
+  try {
+    for (const p of zmienione()) {
+      const t = tekst();
+      const j = await api(p, { method: "PUT", body: JSON.stringify({ message: "Zmiana w aplikacji ASZdziennik", content: do64(t), sha: pliki[p].sha, branch: GALAZ }) });
+      pliki[p] = { sha: j.content.sha, stary: t };
+    }
+    ustawZrodla(); rysuj(); info("Zapisano. Nowe źródła zostaną sprawdzone w ciągu 2–3 minut.");
+    setTimeout(odswiezWyniki, 180000);
+  } catch (e) { info(e.message || "Brak internetu. Zmiany nie zostały zapisane.", true); }
+  $("zapisz").disabled = false;
+};
+$("cofnij").onclick = () => { ustawZrodla(); rysuj(); };
+$("szukaj").oninput = rysuj;
+
+const TYPY = {
+  rss: ["Adres kanału RSS", "https://portal.pl/feed", "Najczęściej to adres portalu z końcówką /feed, /rss lub /rss.xml."],
+  portal: ["Adres portalu", "portal.pl", "Newsy z tego portalu znajdzie Google News."],
+  x: ["Link do listy na X", "https://x.com/i/lists/123…", "Lista musi być publiczna. Bot pobiera z niej 25 najnowszych postów 3 razy dziennie."],
+  temat: ["Imię i nazwisko lub hasło", "Skolim, Filip Chajzer", "Kilka haseł oddziel przecinkami."] };
+$("typ").onchange = () => { const [l, p, h] = TYPY[$("typ").value]; $("l-adres").textContent = l; $("adres").placeholder = p; $("h-adres").textContent = h; };
+$("typ").onchange();
+$("dodaj").onsubmit = e => {
+  e.preventDefault();
+  const typ = $("typ").value, v = $("adres").value.trim(); let nazwa = $("nazwa").value.replace(/[|\r\n]/g, " ").trim(), adres;
+  if (typ === "x") {
+    const m = /lists\/(\d{5,})|^(\d{5,})$/.exec(v);
+    if (!m) return info("To nie wygląda na link do listy. Powinien wyglądać tak: https://x.com/i/lists/123…", true);
+    if (linie.some(l => l !== null && czytaj(l)?.on && czytaj(l).adres.startsWith("xlista:"))) return info("Możesz mieć jedną listę z X naraz. Najpierw usuń lub wyłącz obecną.", true);
+    adres = "xlista: " + (m[1] || m[2]); if (!/^X:/.test(nazwa)) nazwa = "X: " + nazwa;
+  } else if (typ === "temat") {
+    const h = v.replace(/["|]/g, "").split(",").map(x => x.trim()).filter(Boolean);
+    if (!h.length) return info("Wpisz przynajmniej jedno hasło.", true);
+    if (h.join(" ").split(/\s+/).length > 12) return info("Za dużo słów. Google czyta około 12, więc podziel to na dwa źródła.", true);
+    adres = "google: " + h.map(x => /\s/.test(x) ? `"${x}"` : x).join(" OR ");
+  } else {
+    let u; try { u = new URL(/^https?:\/\//i.test(v) ? v : "https://" + v); } catch {}
+    if (!u || !u.hostname.includes(".")) return info("To nie wygląda na adres strony. Wpisz np. https://portal.pl/feed.", true);
+    adres = typ === "portal" ? `google: site:${u.hostname.replace(/^www\./, "")}` : u.href.replace(/\|/g, "%7C");
+  }
+  if (adres.startsWith("google:") && !/^google/i.test(nazwa)) nazwa = "Google: " + nazwa;
+  const s = linie.filter(l => l !== null).map(czytaj).filter(Boolean), d = s.find(z => z.adres === adres || z.nazwa.toLowerCase() === nazwa.toLowerCase());
+  if (d) return info(`Masz już takie źródło: ${d.nazwa}.`, true);
+  linie.push(pisz({ on: true, tryb: "wszystko", nazwa, adres })); info(""); $("adres").value = $("nazwa").value = ""; $("szukaj").value = ""; rysuj(); $("adres").focus();
+};
+function pokaz(p) {
+  document.querySelectorAll("nav button").forEach(b => { const t = b.dataset.p === p; b.setAttribute("aria-selected", t); if (t) b.scrollIntoView({ block: "nearest", inline: "nearest" }); });
+  const juz = dzial === p;
+  if (!juz) prog = widziane[p] ?? Infinity; dzial = p; ilePokaz = 100; $("szukaj-n").value = ""; $("z-newsow").value = ""; rysujNewsy();
+}
+function ustawienia(u) {
+  if (!$("panel").open) { info(""); $("panel").showModal(); }
+  document.querySelectorAll(".dzialy button").forEach(b => b.setAttribute("aria-selected", b.dataset.u === u));
+  $("p-zrodla").hidden = u !== "zrodla"; $("p-klucz").hidden = u !== "klucz"; $("info-u").hidden = true;
+  if (u === "klucz") polaczenie();
+}
+$("ustaw").onclick = () => ustawienia("zrodla");
+$("zamknij").onclick = () => $("panel").close();
+$("panel").onclick = e => { if (e.target === $("panel")) $("panel").close(); };
+document.querySelectorAll(".dzialy button").forEach(b => b.onclick = () => ustawienia(b.dataset.u));
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => pokaz(b.dataset.p));
+function zapamietaj(k) { try { k ? localStorage.setItem("radar-klucz", k) : localStorage.removeItem("radar-klucz"); } catch {} klucz = k; }
+function polaczenie() {
+  $("klucz").replaceChildren(el("h2", { textContent: "Zalogowano" }), el("p", { textContent: "Klucz jest zapisany tylko na tym urządzeniu. Źródła, oceny i wpisy leżą w prywatnym repozytorium." }),
+    el("p", { className: "pomoc", textContent: "Serduszka zostają tylko na tym urządzeniu. Tytuły, leady i linki do widgetów są publiczne." }),
+    el("button", { className: "btn lekki", textContent: "Wyloguj", onclick: () => {
+      if (Object.keys(czekajace).length && !confirm("Część ocen nie została jeszcze wysłana. Wylogować mimo to?")) return;
+      try { localStorage.removeItem("asz-oceny"); localStorage.removeItem("asz-czekajace"); } catch {} zapamietaj(null); location.reload(); } }));
+}
+$("nowy-klucz").href = "https://github.com/settings/personal-access-tokens/new?" + new URLSearchParams({ name: "ASZdziennik", description: "Logowanie do aplikacji", target_name: REPO.split("/")[0], expires_in: "365", contents: "write" });
+function logowanie(blad = "", ponow = false) {
+  zamek(true); if ($("panel").open) $("panel").close(); $("blad-logowania").textContent = blad; $("blad-logowania").hidden = !blad; if (blad) $("pomoc-login").open = true;
+  $("ponow").hidden = !ponow; $("f-login").hidden = ponow; $("pomoc-login").hidden = ponow;
+  $("login").hidden = false;
+}
+async function diagnoza(k, x) {
+  if (/^(ghp_|gho_)/.test(k)) return "To klucz starego typu (classic). Potrzebny jest „fine-grained”, który zaczyna się od github_pat_.";
+  if (!k.startsWith("github_pat_")) return `To nie wygląda na klucz GitHuba: powinien zaczynać się od github_pat_, a wklejony tekst ma ${k.length} znaków i zaczyna się inaczej.`;
+  if (x.kod === 401) return `GitHub nie rozpoznaje tego klucza (błąd 401, znaków: ${k.length}, zwykle jest 93). Został usunięty, wygenerowany ponownie albo skopiowany nie w całości.`;
+  const pytaj = async u => { try { const r = await fetch("https://api.github.com/" + u, { cache: "no-store", headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${k}` } }); return r.ok ? await r.json() : null; } catch { return null; } };
+  const [kto, repo] = await Promise.all([pytaj("user"), pytaj(`repos/${REPO}`)]);
+  if (kto && kto.login !== REPO.split("/")[0]) return `Ten klucz należy do konta ${kto.login}, a dane są na koncie ${REPO.split("/")[0]}.`;
+  if (repo) return `Klucz widzi repozytorium, ale nie może czytać plików (błąd ${x.kod}). Na GitHubie dodaj uprawnienie „Contents: Read and write” i kliknij „Update”.`;
+  return `Klucz jest ważny, ale nie obejmuje repozytorium aszdziennik-dane (błąd ${x.kod}). Na GitHubie wejdź w ten klucz, kliknij „Edit”, wybierz „Only select repositories”, zaznacz aszdziennik-dane i kliknij „Update”.`;
+}
+$("ponow").onclick = () => location.reload();
+$("f-login").onsubmit = async e => {
+  e.preventDefault(); const k = $("pole-klucz").value.replace(/\s/g, ""), b = $("f-login").querySelector("button"); if (!k) return;
+  b.disabled = true; klucz = k;
+  try { await Promise.all(Object.keys(pliki).map(wczytajPlik)); zapamietaj(k); $("pole-klucz").value = ""; $("login").hidden = true; ustawZrodla(); rysuj(); zamek(false); odswiezWyniki(); wczytajOceny(); }
+  catch (x) { const opis = x.kod ? await diagnoza(k, x) : `Brak połączenia z GitHubem (${x.message || "nieznany błąd"}). Sprawdź internet i blokady reklam.`; klucz = null; logowanie(opis); }
+  b.disabled = false;
+};
+window.addEventListener("beforeunload", e => { if (zmienione().length) e.preventDefault(); });
+start();
+document.addEventListener("visibilitychange", () => { if (!klucz || !$("login").hidden) return; if (!document.hidden) { odswiezWyniki(); wczytajOceny(); } else if (Object.keys(czekajace).length) { clearTimeout(zegarOcen); wyslijOceny(); } });
+setInterval(() => { if (!document.hidden && klucz && $("login").hidden) odswiezWyniki(); }, 600000);
