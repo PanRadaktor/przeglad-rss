@@ -81,8 +81,9 @@ async function start() {
 let zastepczy = false;
 const godz = t => new Date(t).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
 async function zastepczo(e) {
-  const [z, f, p] = await Promise.all([kopia("zrodla.txt"), kopia("feed.xml"), fetch("./feed.xml", { cache: "no-cache" }).then(r => r.ok ? r.text() : null).catch(() => null)]);
+  const [ps, z, f, p] = await Promise.all([kopia("posty.json"), kopia("zrodla.txt"), kopia("feed.xml"), fetch("./feed.xml", { cache: "no-cache" }).then(r => r.ok ? r.text() : null).catch(() => null)]);
   if (!f && !p) return logowanie(e.kod ? e.message : "Brak internetu. Sprawdź połączenie i spróbuj ponownie.", true);
+  if (ps) przyjmijPosty(ps);
   if (z) { const { t, sha } = JSON.parse(z); pliki["zrodla.txt"] = { sha, stary: t.replace(/\r/g, "").replace(/\n*$/, "\n") }; ustawZrodla(); }
   const doba = Date.now() - 864e5, wg = new Map();
   for (const n of [...(f ? czytajKanal(f).filter(n => +n.d > doba) : []), ...(p ? czytajKanal(p) : [])]) if (!wg.has(n.l)) wg.set(n.l, n.z ? n : { ...n, z: /wykop\.pl\//.test(n.l) ? "Wykop" : "" });
@@ -100,12 +101,16 @@ const czytajKanal = xml => {
 };
 let ostatniKanal = "";
 // Rysuje listę od nowa tak, żeby czytany właśnie wpis został w tym samym miejscu ekranu.
+let czekaTlo = 0;
 function wTle() {
+  clearTimeout(czekaTlo); if ([...document.querySelectorAll("#newsy video")].some(v => !v.paused && !v.ended)) { czekaTlo = setTimeout(wTle, 5000); return; }   // nie przerywamy oglądanego filmu
   const pod = $("belka").getBoundingClientRect().bottom, gora = l => l.getBoundingClientRect().top;
   const k = scrollY > 40 && [...$("newsy").children].find(l => gora(l) >= pod), a = k && k.querySelector("a")?.href, y = k && gora(k);
   rysujNewsy(); if (!a) return;
   const n = [...$("newsy").children].find(l => l.querySelector("a")?.href === a); if (n) scrollBy({ top: gora(n) - y, behavior: "instant" });
 }
+let posty = {}, ostatniePosty = "";
+function przyjmijPosty(t) { try { posty = JSON.parse(t) || {}; ostatniePosty = t; } catch {} }
 async function odswiezWyniki() {
   try {
     const md = await pobierz("raport.md"); raport = {};
@@ -118,7 +123,9 @@ async function odswiezWyniki() {
     rysuj(); if (zebrano && Date.now() - zebrano > 45 * 6e4) obudz();
   } catch { $("stan").textContent = "Raport jest chwilowo niedostępny"; }
   try {
-    const xml = await pobierz("feed.xml"); if (xml !== ostatniKanal) { ostatniKanal = xml; newsy = czytajKanal(xml); zapiszKopie("feed.xml", xml); wTle(); }
+    const [xml, pp] = await Promise.all([pobierz("feed.xml"), pobierz("posty.json").catch(() => null)]), nowePosty = pp !== null && pp !== ostatniePosty;
+    if (nowePosty) { przyjmijPosty(pp); zapiszKopie("posty.json", pp); }
+    if (xml !== ostatniKanal || nowePosty) { ostatniKanal = xml; newsy = czytajKanal(xml); zapiszKopie("feed.xml", xml); wTle(); }
   } catch {}
 }
 // Zapas dla harmonogramu GitHuba: zmiana pliku budzik.txt uruchamia zbieranie od razu.
@@ -141,7 +148,7 @@ let ulubione = zLokalnych("asz-ulubione", []), oceny = zLokalnych("asz-oceny", {
 let zegarOcen = 0, wysylam = false, probaOcen = 0;
 function serce(n) {
   const jest = ulubione.some(u => u.l === n.l), byly = ulubione;
-  ulubione = jest ? ulubione.filter(u => u.l !== n.l) : [{ t: n.t, l: n.l, z: n.z, i: n.i, d: +n.d, k: Date.now() }, ...ulubione];
+  ulubione = jest ? ulubione.filter(u => u.l !== n.l) : [{ t: n.t, l: n.l, z: n.z, i: n.i, d: +n.d, k: Date.now(), ...(posty[n.l] ? { p: posty[n.l] } : {}) }, ...ulubione];
   if (!doLokalnych("asz-ulubione", ulubione)) { ulubione = byly; info("Nie udało się zapisać. Pamięć przeglądarki jest pełna albo wyłączona.", true); return; }
   ulubCzek[n.l] = { u: jest ? null : ulubione[0], k: Date.now() }; doLokalnych("asz-ulub-czek", ulubCzek); zaplanujUlub(1000);
 }
@@ -279,6 +286,49 @@ function dzialWpisu(z) {
 // Nowość liczymy względem zakładki, z której pochodzi wpis, także na liście „Wszystko”.
 const nowyWpis = n => +n.d > (progi[dzialZrodla(n.z)] ?? Infinity);
 const dzialZrodla = nazwa => dzialWpisu(linie.filter(l => l !== null).map(czytaj).find(z => z && z.nazwa === nazwa) || { nazwa, adres: "" });
+// Post z Facebooka w całości: treść, zdjęcia i film bez wychodzenia z aplikacji.
+const rozwiniete = new Set();
+const liczba = n => n >= 10000 ? Math.round(n / 1000) + " tys." : n >= 1000 ? (n / 1000).toFixed(1).replace(".", ",").replace(",0", "") + " tys." : String(n);
+const odmien = (n, a, b, c) => `${liczba(n)} ${n === 1 ? a : n < 1000 && n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c}`;
+const bezp = u => /^https:\/\//.test(u || "");
+function obrazek(u, naBlad) { const o = el("img", { alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" }); o.onerror = naBlad; o.src = u; return o; }
+function odnosnik(u, tekst, klasa) { const a = el("a", { textContent: tekst, className: klasa, target: "_blank", rel: "noopener noreferrer" }); if (/^https?:\/\//.test(u)) a.href = u; return a; }
+function galeria(zdjecia, od) {
+  const d = $("galeria"), r = $("zdjecia"); r.replaceChildren(...zdjecia.map(u => el("div", {}, obrazek(u, e => { e.target.parentNode.textContent = "Zdjęcie już niedostępne"; }))));
+  const licz = () => { const k = Math.round(r.scrollLeft / (r.clientWidth || 1)); $("ktore").textContent = zdjecia.length > 1 ? `${k + 1} z ${zdjecia.length}` : ""; };
+  d.showModal(); r.scrollTo({ left: od * r.clientWidth, behavior: "instant" }); r.onscroll = licz; licz();
+}
+function zTytulu(n) { const m = /^(.*?) na Facebooku: ([\s\S]*)$/.exec(n.t) || [0, "", n.t]; return { n: m[1], x: m[2] === "post bez opisu" ? "" : m[2], g: [n.i], k: 0 }; }
+function post(n, p, ulub) {
+  const li = el("li", { className: "post" + (!ulub && nowyWpis(n) ? " nowy" : "") }), kiedy = new Date(p.k ? p.k * 1000 : +n.d);
+  const ikona = el("span", { className: "awatar", textContent: (p.n || "F")[0] }); if (bezp(p.a)) ikona.append(obrazek(p.a, e => e.target.remove()));
+  li.append(el("div", { className: "glowa" }, ikona, el("div", {}, odnosnik(n.l, p.n || n.z.replace(/^Facebook: /, ""), "kto"),
+    el("div", { className: "cichy", textContent: kiedy.toLocaleString("pl-PL", { weekday: "short", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) }))));
+  const tresc = (t, klucz) => {
+    const x = el("p", { className: "tresc", textContent: t }), dlugi = t.length > 420 || t.split("\n").length > 9; if (!dlugi) return [x];
+    const b = el("button", { type: "button", className: "wiecej" }), ustaw = () => { const o = rozwiniete.has(klucz); x.classList.toggle("skrot", !o); b.textContent = o ? "Zwiń" : "Pokaż więcej"; b.setAttribute("aria-expanded", o); };
+    b.onclick = () => { rozwiniete.has(klucz) ? rozwiniete.delete(klucz) : rozwiniete.add(klucz); ustaw(); if (!rozwiniete.has(klucz) && li.getBoundingClientRect().top < 0) li.scrollIntoView({ block: "start", behavior: "instant" }); }; ustaw(); return [x, b];
+  };
+  if (p.x) li.append(...tresc(p.x, n.l));
+  if (p.o) li.append(el("div", { className: "udostepniony" }, ...(p.o.n ? [el("strong", { textContent: p.o.n })] : []), ...(p.o.x ? tresc(p.o.x, n.l + "#o") : [])));
+  const g = (p.g || []).filter(bezp);
+  if (p.v) {
+    const okno = el("div", { className: "film-fb" }), naFb = () => okno.replaceChildren(...(g[0] ? [obrazek(g[0], e => e.target.remove())] : []), odnosnik(n.l, "Obejrzyj film na Facebooku", "btn"));
+    if (bezp(p.v)) { const f = el("video", { controls: true, preload: "none", playsInline: true, src: p.v }); if (g[0]) f.poster = g[0]; f.onerror = naFb; okno.append(f); } else naFb();
+    li.append(okno);
+  } else if (g.length) {
+    const widac = g.slice(0, 4), s = el("div", { className: "zdjecia z" + widac.length });
+    widac.forEach((u, i) => {
+      const b = el("button", { type: "button", onclick: () => galeria(g, i) }, obrazek(u, () => { b.remove(); if (!s.children.length) s.remove(); }));
+      b.setAttribute("aria-label", `Powiększ zdjęcie ${i + 1} z ${g.length}`); if (i === 3 && g.length > 4) b.append(el("span", { textContent: `+${g.length - 4}` })); s.append(b);
+    });
+    li.append(s);
+  }
+  if (p.u) { let d = ""; try { d = new URL(p.u).hostname.replace(/^www\./, ""); } catch {} if (d) li.append(odnosnik(p.u, `Artykuł: ${d}`, "zrodlo")); }
+  const l = [p.l && odmien(p.l, "reakcja", "reakcje", "reakcji"), p.c && odmien(p.c, "komentarz", "komentarze", "komentarzy"), p.s && odmien(p.s, "udostępnienie", "udostępnienia", "udostępnień")].filter(Boolean).join(", ");
+  if (l) li.append(el("div", { className: "cichy liczby", textContent: l }));
+  li.append(el("div", { className: "stopka" }, reakcje(n), odnosnik(n.l, "Otwórz na Facebooku", "nafb"))); return li;
+}
 function kafelek(n, ulub) {
   const konto = /tiktok\.com\/@([\w.]+)/.exec(n.l)?.[1], opis = n.t.replace(/^.*? na TikToku: /, ""), nowy = !ulub && nowyWpis(n);
   const a = el("a", { className: "film", target: "_blank", rel: "noopener noreferrer" }); if (/^https?:\/\//.test(n.l)) a.href = n.l;
@@ -306,9 +356,11 @@ function rysujNewsy() {
   const noweTu = ulub ? 0 : w.filter(swiezy).length;
   const skad = [NAZWY[dzial], z].filter(Boolean).join(", ") + ". ";
   $("ile-n").textContent = w.length ? `${skad}${ulub ? "Zapisanych" : "Wpisów z ostatniej doby"}: ${w.length}${noweTu ? `, nowych od ostatniej wizyty: ${noweTu}` : ""}` : wDziale.length ? "Nic nie pasuje. Zmień hasło albo źródło." : DZIALY[dzial];
-  $("newsy").className = dzial === "tiktok" ? "kafelki" : ulub ? "kafelki mieszane" : wszystko ? "krotko" : "";
+  const naFb = dzial === "facebook"; if (naFb) w.sort((a, b) => (posty[b.l]?.k * 1000 || +b.d) - (posty[a.l]?.k * 1000 || +a.d));
+  $("newsy").className = naFb ? "posty" : dzial === "tiktok" ? "kafelki" : ulub ? "kafelki mieszane" : wszystko ? "krotko" : "";
   $("newsy").replaceChildren(...w.slice(0, ilePokaz).map(n => {
     if (dzial === "tiktok" || ulub && /tiktok\.com\//.test(n.l)) return kafelek(n, ulub);
+    const p = naFb || ulub ? posty[n.l] || n.p || (naFb ? zTytulu(n) : null) : null; if (p) return post(n, p, ulub);
     const a = el("a", { textContent: n.t, target: "_blank", rel: "noopener noreferrer" }); if (/^https?:\/\//.test(n.l)) a.href = n.l;
     const w = el("li", { className: !ulub && swiezy(n) ? "nowy" : "" }, el("div", {}, a, el("div", { className: "cichy", textContent: n.d.toLocaleString("pl-PL", { weekday: "short", ...(ulub ? { day: "numeric", month: "long" } : {}), hour: "2-digit", minute: "2-digit" }) }), reakcje(n)));
     if (n.i.startsWith("https://")) { const o = el("img", { alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" }); o.onerror = () => o.remove(); o.src = n.i; w.append(o); }
@@ -456,6 +508,7 @@ function ustawienia(u) {
 }
 $("ustaw").onclick = () => ustawienia(dzial === "ulubione" ? poprzedni : dzial);
 $("ulub").onclick = () => pokaz(dzial === "ulubione" ? poprzedni : "ulubione");
+$("zamknij-g").onclick = () => $("galeria").close(); $("galeria").onclick = e => { if (e.target.tagName !== "IMG" && !e.target.closest("button")) $("galeria").close(); };
 $("zamknij").onclick = () => $("panel").close();
 $("panel").onclick = e => { if (e.target === $("panel")) $("panel").close(); };
 document.querySelectorAll(".dzialy button").forEach(b => b.onclick = () => ustawienia(b.dataset.u));
