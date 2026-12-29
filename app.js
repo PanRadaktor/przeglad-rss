@@ -17,12 +17,12 @@ const do64 = s => { let b = ""; for (const x of new TextEncoder().encode(s)) b +
 function info(t, blad) { for (const [i, tu] of [["info", !$("panel").open], ["info-u", $("panel").open]]) { $(i).textContent = tu ? t : ""; $(i).className = blad ? "info blad" : "info"; $(i).hidden = !tu || !t; } if (t && $("panel").open) $("info-u").scrollIntoView({ block: "nearest" }); }
 
 async function api(plik, opcje = {}) {
-  const r = await fetch(API + plik + (opcje.method ? "" : `?ref=${GALAZ}`), { cache: "no-store", ...opcje,
+  const r = await fetch(API + plik + (opcje.method ? "" : `?ref=${GALAZ}`), { cache: "no-cache", ...opcje,
     headers: { Accept: opcje.raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", Authorization: `Bearer ${klucz}` } });
   if (r.ok) return opcje.raw ? r.text() : r.json();
   const e = new Error(); e.kod = r.status;
   if ((r.status === 403 || r.status === 429) && (r.headers.get("x-ratelimit-remaining") === "0" || r.headers.has("retry-after"))) {
-    const kiedy = +r.headers.get("x-ratelimit-reset") * 1000; e.kod = 429;
+    const kiedy = +r.headers.get("x-ratelimit-reset") * 1000; e.kod = 429; e.kiedy = kiedy;
     e.message = `GitHub chwilowo ogranicza liczbę zapytań. Klucz jest w porządku, spróbuj ponownie ${kiedy ? "po " + new Date(kiedy).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }) : "za chwilę"}.`; throw e;
   }
   e.message = r.status === 401 ? "GitHub nie rozpoznaje tego klucza. Skopiuj go jeszcze raz w całości: zaczyna się od github_pat_."
@@ -32,10 +32,15 @@ async function api(plik, opcje = {}) {
     : `GitHub odpowiedział błędem ${r.status}. Spróbuj za chwilę.`;
   throw e;
 }
+// Kopia ostatnio wczytanych danych na tym urządzeniu: działa, gdy GitHub odmawia albo nie ma internetu. Znika po wylogowaniu.
+const zapiszKopie = async (n, t) => { try { await (await caches.open("asz-kopia")).put(`./kopia-${n}`, new Response(t)); } catch {} };
+const kopia = async n => { try { return await (await (await caches.open("asz-kopia")).match(`./kopia-${n}`))?.text() ?? null; } catch { return null; } };
+const usunKopie = async () => { try { await caches.delete("asz-kopia"); } catch {} };
 const pobierz = plik => api(plik, { raw: true });
 async function wczytajPlik(plik) {
   let t, sha = null;
   { const j = await api(plik); t = z64(j.content); sha = j.sha; }
+  zapiszKopie(plik, JSON.stringify({ t, sha }));
   pliki[plik] = { sha, stary: t.replace(/\r/g, "").replace(/\n*$/, "\n") };
 }
 function ustawZrodla() { linie = pliki["zrodla.txt"].stary.replace(/\n$/, "").split("\n"); stare = new Set(linie); }
@@ -45,11 +50,32 @@ async function start() {
   if (!klucz) return logowanie();
   try { await Promise.all(Object.keys(pliki).map(wczytajPlik)); ustawZrodla(); rysuj(); }
   catch (e) {
-    if ([401, 403, 404].includes(e.kod)) return logowanie(e.message);
-    return logowanie(e.kod ? e.message : "Brak internetu. Sprawdź połączenie i spróbuj ponownie.", true);
+    if ([401, 403, 404].includes(e.kod)) { if (e.kod === 401) await usunKopie(); return logowanie(e.message); }
+    return zastepczo(e);
   }
-  zamek(false); odswiezWyniki(); wczytajOceny();
+  zastepczy = false; info(""); $("login").hidden = true; zamek(false); odswiezWyniki(); wczytajOceny();
 }
+// GitHub chwilowo nie odpowiada: pokazujemy zapisaną kopię i publiczny kanał z newsami, a pełne dane wracają same.
+let zastepczy = false;
+const godz = t => new Date(t).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+async function zastepczo(e) {
+  const [z, f, p] = await Promise.all([kopia("zrodla.txt"), kopia("feed.xml"), fetch("./feed.xml", { cache: "no-cache" }).then(r => r.ok ? r.text() : null).catch(() => null)]);
+  if (!f && !p) return logowanie(e.kod ? e.message : "Brak internetu. Sprawdź połączenie i spróbuj ponownie.", true);
+  if (z) { const { t, sha } = JSON.parse(z); pliki["zrodla.txt"] = { sha, stary: t.replace(/\r/g, "").replace(/\n*$/, "\n") }; ustawZrodla(); }
+  const doba = Date.now() - 864e5, wg = new Map();
+  for (const n of [...(f ? czytajKanal(f).filter(n => +n.d > doba) : []), ...(p ? czytajKanal(p) : [])]) if (!wg.has(n.l)) wg.set(n.l, n.z ? n : { ...n, z: /wykop\.pl\//.test(n.l) ? "Wykop" : "" });
+  newsy = [...wg.values()].sort((a, b) => b.d - a.d);
+  zastepczy = true; $("login").hidden = true; zamek(false); rysuj(); rysujNewsy();
+  const wroci = e.kod === 429 && e.kiedy ? ` Reszta wróci sama po ${godz(e.kiedy)}.` : " Reszta wróci sama.";
+  info((e.kod === 429 ? "GitHub chwilowo ogranicza zapytania." : e.kod ? "GitHub chwilowo nie odpowiada." : "Brak połączenia z GitHubem.") + (f ? " Widzisz zapisaną kopię i świeże newsy." : " Widzisz newsy i Wykop.") + wroci);
+  $("stan").textContent = "Chwilowo niedostępne, bo GitHub nie odpowiada.";
+  setTimeout(wroc, Math.max(e.kod === 429 && e.kiedy ? e.kiedy - Date.now() + 15000 : 0, 60000));
+}
+function wroc() { if (zmienione().length || $("panel").open) return setTimeout(wroc, 60000); start(); }
+const czytajKanal = xml => {
+  const x = new DOMParser().parseFromString(xml, "text/xml"), g = (i, n) => i.querySelector(n)?.textContent || "";
+  return [...x.querySelectorAll("item")].filter(i => g(i, "category") !== "Oceny").map(i => ({ t: g(i, "title"), l: g(i, "link"), z: g(i, "category"), i: i.querySelector("enclosure")?.getAttribute("url") || "", d: new Date(g(i, "pubDate")) }));
+};
 async function odswiezWyniki() {
   try {
     const md = await pobierz("raport.md"); raport = {};
@@ -62,8 +88,7 @@ async function odswiezWyniki() {
     rysuj(); if (zebrano && Date.now() - zebrano > 45 * 6e4) obudz();
   } catch { $("stan").textContent = "Raport jest chwilowo niedostępny"; }
   try {
-    const x = new DOMParser().parseFromString(await pobierz("feed.xml"), "text/xml"), g = (i, n) => i.querySelector(n)?.textContent || "";
-    newsy = [...x.querySelectorAll("item")].filter(i => g(i, "category") !== "Oceny").map(i => ({ t: g(i, "title"), l: g(i, "link"), z: g(i, "category"), i: i.querySelector("enclosure")?.getAttribute("url") || "", d: new Date(g(i, "pubDate")) }));
+    const xml = await pobierz("feed.xml"); newsy = czytajKanal(xml); zapiszKopie("feed.xml", xml);
     rysujNewsy();
   } catch {}
 }
@@ -281,6 +306,7 @@ $("typ").onchange = () => {
 };
 $("dodaj").onsubmit = e => {
   e.preventDefault();
+  if (!pliki["zrodla.txt"].sha) return info("Lista źródeł jest chwilowo niedostępna. Spróbuj, gdy GitHub znów odpowie.", true);
   const typ = $("typ").value, v = $("adres").value.trim(), nowe = [], mam = linie.filter(l => l !== null).map(czytaj).filter(Boolean);
   const jest = (nazwa, adres) => [...mam, ...nowe].find(z => z.adres.toLowerCase() === adres.toLowerCase() || z.nazwa.toLowerCase() === nazwa.toLowerCase());
   if (PROFILE[typ]) {
@@ -348,9 +374,9 @@ function zapamietaj(k) { try { k ? localStorage.setItem("radar-klucz", k) : loca
 function polaczenie() {
   $("klucz").replaceChildren(el("h2", { textContent: "Zalogowano" }), el("p", { textContent: "Klucz jest zapisany tylko na tym urządzeniu. Źródła, oceny i wpisy leżą w prywatnym repozytorium." }),
     el("p", { className: "pomoc", textContent: "Serduszka zostają tylko na tym urządzeniu. Tytuły, leady i linki do widgetów są publiczne." }),
-    el("button", { className: "btn lekki", textContent: "Wyloguj", onclick: () => {
+    el("button", { className: "btn lekki", textContent: "Wyloguj", onclick: async () => {
       if (Object.keys(czekajace).length && !confirm("Część ocen nie została jeszcze wysłana. Wylogować mimo to?")) return;
-      try { localStorage.removeItem("asz-oceny"); localStorage.removeItem("asz-czekajace"); } catch {} zapamietaj(null); location.reload(); } }));
+      try { localStorage.removeItem("asz-oceny"); localStorage.removeItem("asz-czekajace"); } catch {} await usunKopie(); zapamietaj(null); location.reload(); } }));
 }
 $("nowy-klucz").href = "https://github.com/settings/personal-access-tokens/new?" + new URLSearchParams({ name: "ASZdziennik", description: "Logowanie do aplikacji", target_name: REPO.split("/")[0], expires_in: "365", contents: "write" });
 function logowanie(blad = "", ponow = false) {
@@ -378,8 +404,8 @@ $("f-login").onsubmit = async e => {
 };
 window.addEventListener("beforeunload", e => { if (zmienione().length) e.preventDefault(); });
 start();
-document.addEventListener("visibilitychange", () => { if (!klucz || !$("login").hidden) return; if (!document.hidden) { odswiezWyniki(); wczytajOceny(); } else if (Object.keys(czekajace).length) { clearTimeout(zegarOcen); wyslijOceny(); } });
-setInterval(() => { if (!document.hidden && klucz && $("login").hidden) odswiezWyniki(); }, 600000);
+document.addEventListener("visibilitychange", () => { if (!klucz || zastepczy || !$("login").hidden) return; if (!document.hidden) { odswiezWyniki(); wczytajOceny(); } else if (Object.keys(czekajace).length) { clearTimeout(zegarOcen); wyslijOceny(); } });
+setInterval(() => { if (!document.hidden && klucz && !zastepczy && $("login").hidden) odswiezWyniki(); }, 600000);
 
 // Nowa wersja aplikacji wczytuje się sama, gdy nic nie jest w trakcie edycji.
 const WERSJA = +(/v=(\d+)/.exec(document.querySelector('script[src^="app.js"]').src)?.[1] || 0);
