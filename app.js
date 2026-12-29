@@ -240,7 +240,8 @@ function rysujProfile() {
     const u = el("button", { type: "button", textContent: "×", onclick: () => usunProfil(n) }); u.setAttribute("aria-label", `Usuń profil ${n}`);
     return el("li", { className: z.on ? "" : "off" }, a, u);
   }));
-  $("stan-x").textContent = zle ? zle[0] : p.length ? `Profile: ${p.length} z ${LIMIT_PROFILI}. Sprawdzam je 3 razy dziennie w dni robocze, a nowe od razu po dodaniu.` : "Nie obserwujesz jeszcze żadnych profili.";
+  const czeka = p.some(x => /podłączenie/.test(opisStanu(x.z)[0]));
+  $("stan-x").textContent = zle ? zle[0] : czeka ? `Profile: ${p.length} z ${LIMIT_PROFILI}. Zapisane, czekają na podłączenie źródła postów.` : p.length ? `Profile: ${p.length} z ${LIMIT_PROFILI}. Sprawdzam je 3 razy dziennie w dni robocze, a nowe od razu po dodaniu.` : "Nie obserwujesz jeszcze żadnych profili.";
   $("stan-x").className = zle ? "pomoc blad" : "pomoc";
 }
 async function zapiszProfile(tekstOk, kopia) {
