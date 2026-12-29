@@ -360,7 +360,7 @@ function rysujNewsy() {
   $("newsy").className = naFb ? "posty" : dzial === "tiktok" ? "kafelki" : ulub ? "kafelki mieszane" : wszystko ? "krotko" : "";
   $("newsy").replaceChildren(...w.slice(0, ilePokaz).map(n => {
     if (dzial === "tiktok" || ulub && /tiktok\.com\//.test(n.l)) return kafelek(n, ulub);
-    const p = naFb || ulub ? posty[n.l] || n.p || (naFb ? zTytulu(n) : null) : null; if (p) return post(n, p, ulub);
+    const p = posty[n.l] || n.p || (!ulub && mapa.get(n.z) === "facebook" ? zTytulu(n) : null); if (p) return post(n, p, ulub);
     const a = el("a", { textContent: n.t, target: "_blank", rel: "noopener noreferrer" }); if (/^https?:\/\//.test(n.l)) a.href = n.l;
     const w = el("li", { className: !ulub && swiezy(n) ? "nowy" : "" }, el("div", {}, a, el("div", { className: "cichy", textContent: n.d.toLocaleString("pl-PL", { weekday: "short", ...(ulub ? { day: "numeric", month: "long" } : {}), hour: "2-digit", minute: "2-digit" }) }), reakcje(n)));
     if (n.i.startsWith("https://")) { const o = el("img", { alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" }); o.onerror = () => o.remove(); o.src = n.i; w.append(o); }
