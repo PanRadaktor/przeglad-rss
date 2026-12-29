@@ -24,7 +24,7 @@ h1{margin:0 auto;width:var(--logo);flex:none}h1 svg{display:block;width:100%;hei
 .ikonka{position:relative;flex:none}#lupa[aria-expanded=true],#lejek.aktywny{color:var(--czerwony)}#lejek.aktywny svg{fill:currentColor}#lejek.brak,#lupa:disabled{opacity:.35;pointer-events:none}
 #lejek select{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;opacity:0;cursor:pointer;font-size:16px}#lejek select option{color:#131212;background:#fff}#lejek:focus-within:has(:focus-visible){outline:3px solid var(--tusz);outline-offset:-2px}
 .ukryte{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-nav .znak{display:inline-flex;align-items:center;justify-content:center;min-width:3.4rem}.znak svg{width:23px;height:23px;display:block;margin:-.1rem 0}.litera{font-size:1.2rem;font-weight:800;line-height:1}
+nav .znak{display:inline-flex;align-items:center;justify-content:center;min-width:3.4rem}.znak svg{width:23px;height:23px;display:block;margin:-.1rem 0}.logo{display:block;width:23px;height:23px;margin:-.1rem 0;background:currentColor;-webkit-mask:var(--l) center/contain no-repeat;mask:var(--l) center/contain no-repeat}@media(forced-colors:active){.logo{forced-color-adjust:none}}
 #ustaw.zmiany::after{content:"";position:absolute;right:5px;top:5px;width:11px;height:11px;border-radius:50%;background:var(--czerwony)}
 h2{font-size:1.15rem;margin:0 0 .8rem}
 nav{display:flex;flex-wrap:wrap;justify-content:center;gap:.55rem;padding:1.1rem 1rem .9rem}
@@ -33,7 +33,7 @@ nav button:hover{border-color:var(--tusz)}
 nav button[aria-selected=true]{background:var(--tusz);border-color:var(--tusz);color:var(--tlo)}
 nav .liczba{display:inline-block;min-width:1.5em;padding:.1em .45em;margin:-.2em -.35em -.2em .5em;border-radius:999px;background:#131212;color:#fff;font-size:.8em;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
 #newsy li.nowy .cichy::before{content:"Nowe";background:var(--czerwony);color:var(--na-czerwonym);font-weight:700;font-size:.85em;padding:.1em .5em;border-radius:3px;margin-right:.55em}
-@media(max-width:620px),(max-height:500px){#belka{--gora:.95rem;--logo:min(230px,100vw - 11.6rem)}.ikonka{width:40px}nav .znak{min-width:2.95rem}nav .litera{font-size:1.15rem}nav{flex-wrap:nowrap;justify-content:safe center;gap:.4rem;padding:.95rem .8rem .6rem;overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav button{position:relative;flex:none;padding:.6rem .64rem;font-size:.9rem}
+@media(max-width:620px),(max-height:500px){#belka{--gora:.95rem;--logo:min(230px,100vw - 11.6rem)}.ikonka{width:40px}nav .znak{min-width:2.95rem}nav{flex-wrap:nowrap;justify-content:safe center;gap:.4rem;padding:.95rem .8rem .6rem;overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav button{position:relative;flex:none;padding:.6rem .64rem;font-size:.9rem}
 nav .liczba{position:absolute;right:-.15rem;top:-.55rem;margin:0;font-size:.68rem;box-shadow:0 0 0 2px var(--tlo)}}
 :focus-visible{outline:3px solid var(--tusz);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -98,17 +98,17 @@ ul{list-style:none;margin:0;padding:0}
 <nav role="tablist">
 <button role="tab" data-p="wszystko" aria-selected="false">Wszystko</button>
 <button role="tab" class="znak" data-p="newsy" title="Newsy" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 11a8.5 8.5 0 0 1 8.5 8.5M4.5 4.5a15 15 0 0 1 15 15"/><circle cx="6" cy="18" r="1.7" fill="currentColor"/></svg><span class="ukryte">Newsy</span></button>
-<button role="tab" class="znak litera" data-p="x" aria-selected="false">X</button>
-<button role="tab" class="znak" data-p="facebook" title="Facebook" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.3"/><path d="M2.8 19.5c0-3.5 2.7-5.8 6.2-5.8s6.2 2.3 6.2 5.8M15.8 4.9a3.3 3.3 0 0 1 0 6.2M17.5 14.1c2.3.7 3.7 2.7 3.7 5.4"/></svg><span class="ukryte">Facebook</span></button>
-<button role="tab" class="znak" data-p="tiktok" title="TikTok" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="2.8" width="13" height="18.4" rx="2.6"/><path d="M10.2 8.7v6.6l5.2-3.3z" fill="currentColor"/></svg><span class="ukryte">TikTok</span></button>
-<button role="tab" class="znak" data-p="wykop" title="Wykop" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8c.5 3.6 6.2 5.9 6.2 11.7a6.2 6.2 0 0 1-12.4 0c0-2.5 1.2-4.2 2.7-5.4.2 1.7.9 2.6 1.9 3.1-.3-3.5.2-6.7 1.6-9.4z"/></svg><span class="ukryte">Wykop</span></button>
+<button role="tab" class="znak" data-p="x" title="X" aria-selected="false"><i class="logo" style="--l:url(loga/x.png)" aria-hidden="true"></i><span class="ukryte">X</span></button>
+<button role="tab" class="znak" data-p="facebook" title="Facebook" aria-selected="false"><i class="logo" style="--l:url(loga/facebook.png)" aria-hidden="true"></i><span class="ukryte">Facebook</span></button>
+<button role="tab" class="znak" data-p="tiktok" title="TikTok" aria-selected="false"><i class="logo" style="--l:url(loga/tiktok.png)" aria-hidden="true"></i><span class="ukryte">TikTok</span></button>
+<button role="tab" class="znak" data-p="wykop" title="Wykop" aria-selected="false"><i class="logo" style="--l:url(loga/wykop.png)" aria-hidden="true"></i><span class="ukryte">Wykop</span></button>
 </nav>
 <div class="filtry" id="wiersz-szukaj" hidden><input id="szukaj-n" type="search" enterkeyhint="search" placeholder="Szukaj" aria-label="Szukaj we wpisach"></div>
 <p id="info" class="info" role="status" hidden></p>
 </div>
 <section id="login" hidden>
 <h2>Zaloguj się</h2>
-<p class="pomoc">Wersja 24</p>
+<p class="pomoc">Wersja 25</p>
 <p id="blad-logowania" class="blad" role="alert" hidden></p>
 <form id="f-login"><label for="pole-klucz">Klucz dostępu</label><input id="pole-klucz" type="password" autocomplete="current-password" placeholder="github_pat_…" required><button class="btn">Zaloguj</button></form>
 <button class="btn" id="ponow" hidden>Spróbuj ponownie</button>
@@ -143,5 +143,5 @@ ul{list-style:none;margin:0;padding:0}
 </div>
 <div id="pasek" hidden><span id="ile"></span><button class="btn" id="zapisz">Zapisz zmiany</button><button class="btn lekki" id="cofnij">Cofnij</button></div>
 </dialog>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body></html>
