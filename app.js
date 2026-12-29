@@ -252,7 +252,7 @@ const DZIALY = {
   wykop: "Nie ma wpisów z Wykopu z ostatniej doby. Sprawdź jego stan w ustawieniach.",
   ulubione: "Nie masz jeszcze ulubionych. Stuknij serduszko przy wpisie, a trafi tutaj i nie zniknie po dobie." };
 const NAZWY = { wszystko: "Wszystko", newsy: "Newsy", x: "X", facebook: "Facebook", tiktok: "TikTok", wykop: "Wykop", ulubione: "Ulubione" };
-let dzial = "newsy", widziane = {}, progi = {};
+let dzial = "wszystko", widziane = {}, progi = {};
 try { widziane = JSON.parse(localStorage.getItem("radar-widziane")) || {}; } catch {}
 progi = { ...widziane };
 // Co już widziałeś, jest wspólne dla urządzeń: wygrywa zawsze późniejsza godzina.
@@ -284,8 +284,8 @@ function dzialWpisu(z) {
   const t = `${z.nazwa} ${z.adres}`.toLowerCase();
   return /^x:| x(lista|profil):/.test(t) ? "x" : /facebook/.test(t) ? "facebook" : /tiktok/.test(t) ? "tiktok" : /wykop/.test(t) ? "wykop" : "newsy";
 }
-// Nowość liczymy względem zakładki, z której pochodzi wpis, także na liście „Wszystko”.
-const nowyWpis = n => +n.d > (progi[dzialZrodla(n.z)] ?? Infinity);
+// „Wszystko” ma własny licznik, więc jej otwarcie nie zeruje liczników w pozostałych zakładkach.
+const nowyWpis = n => +n.d > (progi[dzial === "wszystko" ? dzial : dzialZrodla(n.z)] ?? Infinity);
 const dzialZrodla = nazwa => dzialWpisu(linie.filter(l => l !== null).map(czytaj).find(z => z && z.nazwa === nazwa) || { nazwa, adres: "" });
 // Post z Facebooka w całości: treść, zdjęcia i film bez wychodzenia z aplikacji.
 const rozwiniete = new Set();
@@ -409,29 +409,38 @@ function postWykop(n, p, ulub) {
   if (p.x) li.append(...tekst2(li, p.x, n.l, "opis"));
   li.append(stopka(n, "Otwórz na Wykopie")); return li;
 }
+// Mały znak zakładki, z której pochodzi wpis: kopia ikony z paska u góry.
+function znakDzialu(d) {
+  const z = el("span", { className: "skad", title: NAZWY[d] }), ikona = document.querySelector(`nav button[data-p="${d}"]`).firstElementChild.cloneNode(true);
+  z.append(ikona, el("span", { className: "ukryte", textContent: `Zakładka: ${NAZWY[d]}` })); return z;
+}
 const WIDOKI = { facebook: postFb, x: postX, tiktok: postTt, wykop: postWykop, newsy: postRss };
 function rysujNewsy() {
   const wszystko = dzial === "wszystko";
   const mapa = new Map([...new Set(newsy.map(n => n.z))].map(z => [z, dzialZrodla(z)])), ulub = dzial === "ulubione", wDziale = ulub ? ulubione.map(u => ({ ...u, d: new Date(u.d) })) : wszystko ? newsy : newsy.filter(n => mapa.get(n.z) === dzial);
   const ile = {}, naj = {};
-  for (const n of newsy) { const d = mapa.get(n.z), t = +n.d || 0; naj[d] = Math.max(naj[d] || 0, t); if (d !== dzial && t > (widziane[d] ?? Infinity)) { ile[d] = (ile[d] || 0) + 1; ile.wszystko = (ile.wszystko || 0) + 1; } }
+  for (const n of newsy) { const d = mapa.get(n.z), t = +n.d || 0; naj[d] = Math.max(naj[d] || 0, t); if (d !== dzial && t > (widziane[d] ?? Infinity)) ile[d] = (ile[d] || 0) + 1; naj.wszystko = Math.max(naj.wszystko || 0, t); if (!wszystko && t > (widziane.wszystko ?? Infinity)) ile.wszystko = (ile.wszystko || 0) + 1; }
   // Pierwsze otwarcie: wszystko, co już jest, uznajemy za widziane. Otwarta zakładka też jest widziana.
-  if (newsy.length) for (const d in DZIALY) if (d !== "wszystko") if (d === dzial || wszystko ? !document.hidden : widziane[d] === undefined) widziane[d] = Math.max(widziane[d] || 0, naj[d] || 0);
+  if (newsy.length) for (const d in DZIALY) if (d === dzial ? !document.hidden : widziane[d] === undefined) widziane[d] = Math.max(widziane[d] || 0, naj[d] || 0);
   try { localStorage.setItem("radar-widziane", JSON.stringify(widziane)); } catch {} zaplanujWidziane();
   document.querySelectorAll("nav button").forEach(b => {
     const d = b.dataset.p; if (!(d in DZIALY)) return; b.querySelector(".liczba")?.remove();
-    if (d !== dzial && !wszystko && ile[d]) { const l = el("span", { className: "liczba", textContent: ile[d] > 99 ? "99+" : ile[d] }); l.setAttribute("aria-label", `, nowych: ${ile[d]}`); b.append(l); }
+    if (d !== dzial && ile[d]) { const l = el("span", { className: "liczba", textContent: ile[d] > 99 ? "99+" : ile[d] }); l.setAttribute("aria-label", `, nowych: ${ile[d]}`); b.append(l); }
   });
   const byl = $("z-newsow").value, nz = [...new Set(wDziale.map(n => n.z).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pl"));
   $("z-newsow").replaceChildren(new Option("Wszystkie źródła", ""), ...nz.map(n => new Option(n, n))); $("z-newsow").value = nz.includes(byl) ? byl : "";
   $("lejek").classList.toggle("brak", nz.length < 2); $("z-newsow").disabled = nz.length < 2; $("lejek").classList.toggle("aktywny", !!$("z-newsow").value); $("lupa").disabled = !wDziale.length;
   const q = bezOg($("szukaj-n").value.trim()), z = $("z-newsow").value, w = wDziale.filter(n => (!z || n.z === z) && (!q || bezOg(n.t).includes(q)));
-  const swiezy = n => +n.d > (progi[mapa.get(n.z)] ?? Infinity);
+  const swiezy = n => +n.d > (progi[wszystko ? dzial : mapa.get(n.z)] ?? Infinity);
   const noweTu = ulub ? 0 : w.filter(swiezy).length;
   const skad = [NAZWY[dzial], z].filter(Boolean).join(", ") + ". ";
   $("ile-n").textContent = w.length ? `${skad}${ulub ? "Zapisanych" : "Wpisów z ostatniej doby"}: ${w.length}${noweTu ? `, nowych od ostatniej wizyty: ${noweTu}` : ""}` : wDziale.length ? "Nic nie pasuje. Zmień hasło albo źródło." : DZIALY[dzial];
   const kiedy = n => posty[n.l]?.k * 1000 || +n.d; if (["facebook", "tiktok", "x"].includes(dzial)) w.sort((a, b) => kiedy(b) - kiedy(a));
-  $("newsy").replaceChildren(...w.slice(0, ilePokaz).map(n => WIDOKI[mapa.get(n.z) || dzialZrodla(n.z)](n, posty[n.l] || n.p || zTytulu(n), ulub)));
+  $("newsy").classList.toggle("znaki", wszystko || ulub);
+  $("newsy").replaceChildren(...w.slice(0, ilePokaz).map(n => {
+    const d = mapa.get(n.z) || dzialZrodla(n.z), li = WIDOKI[d](n, posty[n.l] || n.p || zTytulu(n), ulub);
+    if (wszystko || ulub) li.append(znakDzialu(d)); return li;
+  }));
   $("wiecej").hidden = w.length <= ilePokaz;
 }
 function szukanie(otworz) {
@@ -554,7 +563,7 @@ $("dodaj").onsubmit = e => {
   info(gdzie === sekcja ? "" : "Dodano. To źródło znajdziesz w innej sekcji, bo jego adres pasuje do innej zakładki.");
   $("adres").value = $("nazwa").value = $("szukaj").value = ""; rysuj(); $("adres").focus();
 };
-let poprzedni = "newsy";
+let poprzedni = "wszystko";
 function pokaz(p) {
   const wUlub = p === "ulubione"; if (!wUlub) poprzedni = p;
   $("ulub").setAttribute("aria-pressed", wUlub); $("ulub").setAttribute("aria-label", wUlub ? "Wróć z ulubionych" : "Ulubione"); $("ulub").title = wUlub ? "Wróć" : "Ulubione";
@@ -650,3 +659,10 @@ async function sprawdzWersje() {
 sprawdzWersje();
 document.addEventListener("visibilitychange", sprawdzWersje);
 setInterval(sprawdzWersje, 300000);
+
+// Powrót do aplikacji po dłuższej przerwie to nowe wejście: znów zaczynamy od „Wszystko”.
+let schowana = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { schowana = Date.now(); return; }
+  if (schowana && Date.now() - schowana > 6e5 && $("login").hidden && !$("panel").open && !$("galeria").open && !$("szukaj-n").value) pokaz("wszystko");
+});
