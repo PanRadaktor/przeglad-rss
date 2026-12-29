@@ -21,6 +21,10 @@ async function api(plik, opcje = {}) {
     headers: { Accept: opcje.raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", Authorization: `Bearer ${klucz}` } });
   if (r.ok) return opcje.raw ? r.text() : r.json();
   const e = new Error(); e.kod = r.status;
+  if ((r.status === 403 || r.status === 429) && (r.headers.get("x-ratelimit-remaining") === "0" || r.headers.has("retry-after"))) {
+    const kiedy = +r.headers.get("x-ratelimit-reset") * 1000; e.kod = 429;
+    e.message = `GitHub chwilowo ogranicza liczbę zapytań. Klucz jest w porządku, spróbuj ponownie ${kiedy ? "po " + new Date(kiedy).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }) : "za chwilę"}.`; throw e;
+  }
   e.message = r.status === 401 ? "GitHub nie rozpoznaje tego klucza. Skopiuj go jeszcze raz w całości: zaczyna się od github_pat_."
     : r.status === 404 ? "Klucz jest prawidłowy, ale nie ma dostępu do repozytorium aszdziennik-dane. Popraw to na GitHubie: „Repository access”, „Only select repositories”, aszdziennik-dane."
     : r.status === 403 ? "Klucz nie ma potrzebnego uprawnienia. Popraw to na GitHubie: „Contents” ustaw na „Read and write”."
@@ -341,7 +345,7 @@ $("f-login").onsubmit = async e => {
   e.preventDefault(); const k = $("pole-klucz").value.replace(/\s/g, ""), b = $("f-login").querySelector("button"); if (!k) return;
   b.disabled = true; klucz = k;
   try { await Promise.all(Object.keys(pliki).map(wczytajPlik)); zapamietaj(k); $("pole-klucz").value = ""; $("login").hidden = true; ustawZrodla(); rysuj(); zamek(false); odswiezWyniki(); wczytajOceny(); }
-  catch (x) { const opis = x.kod ? await diagnoza(k, x) : `Brak połączenia z GitHubem (${x.message || "nieznany błąd"}). Sprawdź internet i blokady reklam.`; klucz = null; logowanie(opis); }
+  catch (x) { const opis = x.kod === 429 ? x.message : x.kod ? await diagnoza(k, x) : `Brak połączenia z GitHubem (${x.message || "nieznany błąd"}). Sprawdź internet i blokady reklam.`; klucz = null; logowanie(opis); }
   b.disabled = false;
 };
 window.addEventListener("beforeunload", e => { if (zmienione().length) e.preventDefault(); });
