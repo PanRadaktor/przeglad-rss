@@ -161,6 +161,13 @@ function dzialWpisu(z) {
   return /^x:| x(lista|profil):/.test(t) ? "x" : /facebook/.test(t) ? "facebook" : /tiktok/.test(t) ? "tiktok" : /wykop/.test(t) ? "wykop" : "newsy";
 }
 const dzialZrodla = nazwa => dzialWpisu(linie.filter(l => l !== null).map(czytaj).find(z => z && z.nazwa === nazwa) || { nazwa, adres: "" });
+function kafelek(n) {
+  const konto = /tiktok\.com\/@([\w.]+)/.exec(n.l)?.[1], opis = n.t.replace(/^.*? na TikToku: /, ""), nowy = +n.d > prog;
+  const a = el("a", { className: "film", target: "_blank", rel: "noopener noreferrer" }); if (/^https?:\/\//.test(n.l)) a.href = n.l;
+  if (n.i.startsWith("https://")) { const o = el("img", { alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" }); o.onerror = () => o.remove(); o.src = n.i; a.append(o); }
+  a.append(el("div", { className: "podpis" }, el("strong", { textContent: konto ? "@" + konto : n.z }), el("span", { textContent: opis === "nowy film" ? "Bez opisu" : opis })));
+  return el("li", { className: nowy ? "nowy" : "" }, a, el("div", { className: "cichy", textContent: n.d.toLocaleString("pl-PL", { weekday: "short", hour: "2-digit", minute: "2-digit" }) }), reakcje(n));
+}
 function rysujNewsy() {
   const mapa = new Map([...new Set(newsy.map(n => n.z))].map(z => [z, dzialZrodla(z)])), ulub = dzial === "ulubione", wDziale = ulub ? ulubione.map(u => ({ ...u, d: new Date(u.d) })) : newsy.filter(n => mapa.get(n.z) === dzial);
   const ile = {}, naj = {};
@@ -178,7 +185,9 @@ function rysujNewsy() {
   const q = bezOg($("szukaj-n").value.trim()), z = $("z-newsow").value, w = wDziale.filter(n => (!z || n.z === z) && (!q || bezOg(n.t).includes(q)));
   const noweTu = ulub ? 0 : w.filter(n => +n.d > prog).length;
   $("ile-n").textContent = w.length ? `${ulub ? "Zapisanych" : "Wpisów z ostatniej doby"}: ${w.length}${noweTu ? `, nowych od ostatniej wizyty: ${noweTu}` : ""}` : wDziale.length ? "Nic nie pasuje. Zmień hasło albo źródło." : DZIALY[dzial];
+  $("newsy").className = dzial === "tiktok" ? "kafelki" : "";
   $("newsy").replaceChildren(...w.slice(0, ilePokaz).map(n => {
+    if (dzial === "tiktok") return kafelek(n);
     const a = el("a", { textContent: n.t, target: "_blank", rel: "noopener noreferrer" }); if (/^https?:\/\//.test(n.l)) a.href = n.l;
     const w = el("li", { className: !ulub && +n.d > prog ? "nowy" : "" }, el("div", {}, a, el("div", { className: "cichy", textContent: n.d.toLocaleString("pl-PL", { weekday: "short", ...(ulub ? { day: "numeric", month: "long" } : {}), hour: "2-digit", minute: "2-digit" }) }), reakcje(n)));
     if (n.i.startsWith("https://")) { const o = el("img", { alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" }); o.onerror = () => o.remove(); o.src = n.i; w.append(o); }
@@ -298,7 +307,10 @@ $("dodaj").onsubmit = e => {
   info(gdzie === sekcja ? "" : "Dodano. To źródło znajdziesz w innej sekcji, bo jego adres pasuje do innej zakładki.");
   $("adres").value = $("nazwa").value = $("szukaj").value = ""; rysuj(); $("adres").focus();
 };
+let poprzedni = "newsy";
 function pokaz(p) {
+  const wUlub = p === "ulubione"; if (!wUlub) poprzedni = p;
+  $("ulub").setAttribute("aria-pressed", wUlub); $("ulub").setAttribute("aria-label", wUlub ? "Wróć z ulubionych" : "Ulubione"); $("ulub").title = wUlub ? "Wróć" : "Ulubione";
   document.querySelectorAll("nav button").forEach(b => { const t = b.dataset.p === p; b.setAttribute("aria-selected", t); if (t) b.scrollIntoView({ block: "nearest", inline: "nearest" }); });
   const juz = dzial === p;
   if (!juz) prog = widziane[p] ?? Infinity; dzial = p; ilePokaz = 100; $("szukaj-n").value = ""; $("z-newsow").value = ""; rysujNewsy();
@@ -313,7 +325,8 @@ function ustawienia(u) {
   $("t-dodaj").textContent = tytul; $("typ").replaceChildren(...k.map(x => new Option(typy[x][0], x))); $("wiersz-typ").hidden = k.length < 2;
   $("adres").value = $("nazwa").value = $("szukaj").value = ""; $("typ").onchange(); rysuj();
 }
-$("ustaw").onclick = () => ustawienia(dzial);
+$("ustaw").onclick = () => ustawienia(dzial === "ulubione" ? poprzedni : dzial);
+$("ulub").onclick = () => pokaz(dzial === "ulubione" ? poprzedni : "ulubione");
 $("zamknij").onclick = () => $("panel").close();
 $("panel").onclick = e => { if (e.target === $("panel")) $("panel").close(); };
 document.querySelectorAll(".dzialy button").forEach(b => b.onclick = () => ustawienia(b.dataset.u));
