@@ -148,21 +148,21 @@ function reakcje(n) {
 const bezOg = t => t.toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const DZIALY = {
   newsy: "Kanał jest jeszcze pusty.",
-  x: "Nie ma jeszcze postów z X z ostatniej doby.",
-  facebook: "Facebook nie jest jeszcze podłączony.",
-  tiktok: "TikTok nie jest jeszcze podłączony.",
+  x: "Nie ma postów z X z ostatniej doby. Listę i profile dodasz w ustawieniach.",
+  facebook: "Facebook nie jest jeszcze podłączony. Strony możesz już zapisywać w ustawieniach.",
+  tiktok: "TikTok nie jest jeszcze podłączony. Profile możesz już zapisywać w ustawieniach.",
   wykop: "Nie ma wpisów z Wykopu z ostatniej doby. Sprawdź jego stan w ustawieniach.",
   reddit: "Nie ma wpisów z Reddita z ostatniej doby. Sprawdź jego stan w ustawieniach.",
   ulubione: "Nie masz jeszcze ulubionych. Stuknij serduszko przy wpisie, a trafi tutaj i nie zniknie po dobie." };
 let dzial = "newsy", widziane = {}, prog = null;
 try { widziane = JSON.parse(localStorage.getItem("radar-widziane")) || {}; } catch {}
 prog = widziane.newsy ?? Infinity;
-function dzialZrodla(nazwa) {
-  const z = linie.filter(l => l !== null).map(czytaj).find(z => z && z.nazwa === nazwa), t = `${nazwa} ${z ? z.adres : ""}`.toLowerCase();
-  return /^x:|xlista:|xprofil:/.test(t) ? "x" : /facebook/.test(t) ? "facebook" : /tiktok/.test(t) ? "tiktok" : /wykop/.test(t) ? "wykop" : /reddit/.test(t) ? "reddit" : "newsy";
+function dzialWpisu(z) {
+  const t = `${z.nazwa} ${z.adres}`.toLowerCase();
+  return /^x:| x(lista|profil):/.test(t) ? "x" : /facebook/.test(t) ? "facebook" : /tiktok/.test(t) ? "tiktok" : /wykop/.test(t) ? "wykop" : /reddit/.test(t) ? "reddit" : "newsy";
 }
+const dzialZrodla = nazwa => dzialWpisu(linie.filter(l => l !== null).map(czytaj).find(z => z && z.nazwa === nazwa) || { nazwa, adres: "" });
 function rysujNewsy() {
-  rysujProfile();
   const mapa = new Map([...new Set(newsy.map(n => n.z))].map(z => [z, dzialZrodla(z)])), ulub = dzial === "ulubione", wDziale = ulub ? ulubione.map(u => ({ ...u, d: new Date(u.d) })) : newsy.filter(n => mapa.get(n.z) === dzial);
   const ile = {}, naj = {};
   for (const n of newsy) { const d = mapa.get(n.z), t = +n.d || 0; naj[d] = Math.max(naj[d] || 0, t); if (t > (widziane[d] ?? Infinity)) ile[d] = (ile[d] || 0) + 1; }
@@ -194,112 +194,112 @@ function opisStanu(z) {
   if (!z.on) return ["Wyłączone", "cichy"];
   if (!r) return ["Jeszcze niesprawdzone", "cichy"];
   if (r.stan === "OK") return [`Działa, wpisów: ${r.n}`, "cichy ok"];
-  if (r.stan === "CZEKA") return [/^x(lista|profil):/.test(z.adres) ? r.uwagi : "Czeka na swoją kolej", "cichy"];
+  if (r.stan === "CZEKA") return [/^(x(lista|profil)|facebook|tiktok):/.test(z.adres) ? r.uwagi[0].toUpperCase() + r.uwagi.slice(1) : "Czeka na swoją kolej", "cichy"];
   if (r.stan === "PUSTY") return ["Działa, ale teraz jest pusty", "cichy"];
-  return [`Nie działa: ${/APIFY_TOKEN/.test(r.uwagi) ? "brakuje klucza Apify" : /401/.test(r.uwagi) && /^x(lista|profil):/.test(z.adres) ? "Apify odrzuca klucz" : /40[13]/.test(r.uwagi) ? "portal blokuje dostęp" : /404/.test(r.uwagi) ? "zły adres" : /Parse/.test(r.uwagi) ? "to nie jest kanał RSS" : r.uwagi}`, "cichy blad"];
+  return [`Nie działa: ${/APIFY_TOKEN/.test(r.uwagi) ? "brakuje klucza Apify" : /401/.test(r.uwagi) && /^x(lista|profil):/.test(z.adres) ? "Apify odrzuca klucz" : /40[13]/.test(r.uwagi) ? "portal blokuje dostęp" : /429/.test(r.uwagi) ? "serwis chwilowo odmawia": /404/.test(r.uwagi) ? "zły adres" : /Parse/.test(r.uwagi) ? "to nie jest kanał RSS" : r.uwagi}`, "cichy blad"];
 }
+let sekcja = "newsy";
+const adresWidoczny = a => a.replace(/^xprofil:\s*@?/, "x.com/").replace(/^xlista:\s*/, "x.com/i/lists/").replace(/^facebook:\s*/, "facebook.com/").replace(/^tiktok:\s*@?/, "tiktok.com/@").replace(/^google:\s*site:/, "Google News: ").replace(/^google:\s*/, "Google News: ");
 function rysuj() {
-  const q = $("szukaj").value.trim().toLowerCase(), w = [];
+  const q = $("szukaj").value.trim().toLowerCase(), w = []; let ile = 0;
   linie.forEach((l, i) => {
-    const z = l !== null && czytaj(l); if (!z || (q && !(z.nazwa + z.adres).toLowerCase().includes(q))) return;
+    const z = l !== null && czytaj(l); if (!z || dzialWpisu(z) !== sekcja) return;
+    ile++; if (q && !(z.nazwa + z.adres).toLowerCase().includes(q)) return;
     const zmien = p => { linie[i] = pisz({ ...z, ...p }); rysuj(); };
     const [t, k] = opisStanu(z);
     const c = el("input", { type: "checkbox", checked: z.on, onchange: e => zmien({ on: e.target.checked }) }); c.setAttribute("aria-label", `Włączone: ${z.nazwa}`);
     const u = el("button", { className: "usun", textContent: "Usuń", onclick: () => { linie[i] = null; rysuj(); } }); u.setAttribute("aria-label", `Usuń ${z.nazwa}`);
     w.push(el("li", { className: `${stare.has(l) ? "" : "zmiana"} ${z.on ? "" : "off"}` }, c,
-      el("div", {}, el("div", { className: "nazwa", textContent: z.nazwa }), el("div", { className: "cichy adres", textContent: z.adres, title: z.adres }), el("div", { className: k, textContent: t })), u));
+      el("div", {}, el("div", { className: "nazwa", textContent: z.nazwa.replace(/^(X|Facebook|TikTok|Reddit): /, "") }), el("div", { className: "cichy adres", textContent: adresWidoczny(z.adres), title: z.adres }), el("div", { className: k, textContent: t })), u));
   });
-  $("lista").replaceChildren(...(w.length ? w.reverse() : [el("li", { textContent: q ? "Nic nie pasuje do wyszukiwania." : "Lista jest pusta." })]));
+  $("szukaj").hidden = ile < 8 && !q;
+  $("t-lista").textContent = ile ? `Dodane: ${ile}` : "Dodane";
+  $("lista").replaceChildren(...(w.length ? w.reverse() : [el("li", { className: "pusto", textContent: q ? "Nic nie pasuje do wyszukiwania." : "Nic tu jeszcze nie ma." })]));
   pasek();
 }
 const zmienione = () => linie.length && tekst() !== pliki["zrodla.txt"].stary ? ["zrodla.txt"] : [];
 function pasek() { const z = zmienione(); $("ustaw").classList.toggle("zmiany", z.length > 0); $("ustaw").setAttribute("aria-label", z.length ? "Ustawienia, masz niezapisane zmiany" : "Ustawienia"); $("pasek").hidden = !z.length; $("ile").textContent = "Masz niezapisane zmiany"; }
 
-async function zapiszZrodla(sukces) {
-  $("zapisz").disabled = true; let ok = false;
+$("zapisz").onclick = async () => {
+  $("zapisz").disabled = true;
   try {
     for (const p of zmienione()) {
       const t = tekst();
       const j = await api(p, { method: "PUT", body: JSON.stringify({ message: "Zmiana w aplikacji ASZdziennik", content: do64(t), sha: pliki[p].sha, branch: GALAZ }) });
       pliki[p] = { sha: j.content.sha, stary: t };
     }
-    ustawZrodla(); rysuj(); info(sukces); ok = true;
+    ustawZrodla(); rysuj(); info("Zapisano. Nowe źródła zostaną sprawdzone w ciągu 2–3 minut.");
     setTimeout(odswiezWyniki, 180000);
   } catch (e) { info(e.message || "Brak internetu. Zmiany nie zostały zapisane.", true); }
-  $("zapisz").disabled = false; return ok;
-}
-$("zapisz").onclick = () => zapiszZrodla("Zapisano. Nowe źródła zostaną sprawdzone w ciągu 2–3 minut.");
-
-// Profile z X: dodawanie i usuwanie od razu zapisuje listę źródeł.
-const LIMIT_PROFILI = 30, profileX = () => linie.map((l, i) => { const z = l !== null && czytaj(l), m = z && /^xprofil:\s*@?(\w{1,15})$/.exec(z.adres); return m && { i, z, n: m[1] }; }).filter(Boolean);
-function rysujProfile() {
-  $("profile-x").hidden = dzial !== "x"; if (dzial !== "x") return;
-  const p = profileX().sort((a, b) => a.n.localeCompare(b.n, "pl")), zle = p.map(x => opisStanu(x.z)).find(o => o[1].includes("blad"));
-  $("lista-x").replaceChildren(...p.map(({ z, n }) => {
-    const a = el("a", { href: `https://x.com/${n}`, target: "_blank", rel: "noopener noreferrer", textContent: "@" + n, title: opisStanu(z)[0] });
-    const u = el("button", { type: "button", textContent: "×", onclick: () => usunProfil(n) }); u.setAttribute("aria-label", `Usuń profil ${n}`);
-    return el("li", { className: z.on ? "" : "off" }, a, u);
-  }));
-  const czeka = p.some(x => /podłączenie/.test(opisStanu(x.z)[0]));
-  $("stan-x").textContent = zle ? zle[0] : czeka ? `Profile: ${p.length} z ${LIMIT_PROFILI}. Zapisane, czekają na podłączenie źródła postów.` : p.length ? `Profile: ${p.length} z ${LIMIT_PROFILI}. Sprawdzam je 3 razy dziennie w dni robocze, a nowe od razu po dodaniu.` : "Nie obserwujesz jeszcze żadnych profili.";
-  $("stan-x").className = zle ? "pomoc blad" : "pomoc";
-}
-async function zapiszProfile(tekstOk, kopia) {
-  $("dodaj-x").querySelector("button").disabled = true;
-  if (!await zapiszZrodla(tekstOk)) linie = kopia;
-  $("dodaj-x").querySelector("button").disabled = false; rysuj(); rysujProfile();
-}
-function usunProfil(n) {
-  const kopia = [...linie]; for (const x of profileX()) if (x.n.toLowerCase() === n.toLowerCase()) linie[x.i] = null;
-  rysujProfile(); return zapiszProfile(`Usunięto profil @${n}.`, kopia);
-}
-$("dodaj-x").onsubmit = async e => {
-  e.preventDefault();
-  const kopia = [...linie], sa = new Set(profileX().map(x => x.n.toLowerCase())), nowe = [], zle = [];
-  for (const c of $("pole-x").value.split(/[\s,;]+/).filter(Boolean)) {
-    const m = /^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com\/@?(\w{1,15})(?:[/?#].*)?$/i.exec(c) || /^@?(\w{1,15})$/.exec(c);
-    if (!m || /^(i|home|search|explore|hashtag|intent|settings)$/i.test(m[1])) { zle.push(c); continue; }
-    if (!sa.has(m[1].toLowerCase())) { sa.add(m[1].toLowerCase()); nowe.push(m[1]); }
-  }
-  if (zle.length) return info(`Nie rozpoznaję: ${zle.slice(0, 3).join(", ")}. Wpisz nazwę, np. @aszdziennik, albo wklej link do profilu.`, true);
-  if (!nowe.length) return info("Te profile są już na liście.", true);
-  if (sa.size > LIMIT_PROFILI) return info(`Możesz mieć najwyżej ${LIMIT_PROFILI} profili, bo tyle mieści darmowy limit. Usuń któryś albo dodaj mniej.`, true);
-  for (const n of nowe) linie.push(pisz({ on: true, tryb: "wszystko", nazwa: `X: @${n}`, adres: `xprofil: ${n}` }));
-  await zapiszProfile(`${nowe.length === 1 ? "Dodano profil" : "Dodano profile"}: ${nowe.map(n => "@" + n).join(", ")}. Pierwsze posty pojawią się za około 3 minuty.`, kopia);
-  if (nowe.every(n => profileX().some(x => x.n === n))) $("pole-x").value = "";
+  $("zapisz").disabled = false;
 };
 $("cofnij").onclick = () => { ustawZrodla(); rysuj(); };
 $("szukaj").oninput = rysuj;
 
-const TYPY = {
-  rss: ["Adres kanału RSS", "https://portal.pl/feed", "Najczęściej to adres portalu z końcówką /feed, /rss lub /rss.xml."],
-  portal: ["Adres portalu", "portal.pl", "Newsy z tego portalu znajdzie Google News."],
-  x: ["Link do listy na X", "https://x.com/i/lists/123…", "Lista musi być publiczna. Bot pobiera z niej 25 najnowszych postów 3 razy dziennie."],
-  temat: ["Imię i nazwisko lub hasło", "Skolim, Filip Chajzer", "Kilka haseł oddziel przecinkami."] };
-$("typ").onchange = () => { const [l, p, h] = TYPY[$("typ").value]; $("l-adres").textContent = l; $("adres").placeholder = p; $("h-adres").textContent = h; };
-$("typ").onchange();
+const LIMIT_PROFILI = 30;
+// Pole: etykieta, przykład, podpowiedź. „nazwa” pokazuje drugie pole, reszta nazywa się sama.
+const SEKCJE = {
+  newsy: { tytul: "Dodaj źródło newsów", typy: {
+    rss: ["Kanał RSS", "Adres kanału RSS", "https://portal.pl/feed", "Najczęściej to adres portalu z końcówką /feed, /rss lub /rss.xml.", true],
+    portal: ["Portal bez RSS", "Adres portalu", "portal.pl", "Newsy z tego portalu znajdzie Google News.", true],
+    temat: ["Temat lub osoba", "Imię i nazwisko lub hasło", "Skolim, Filip Chajzer", "Kilka haseł oddziel przecinkami.", true] } },
+  x: { tytul: "Dodaj z X", typy: {
+    xlista: ["Lista", "Link do listy na X", "https://x.com/i/lists/123…", "Lista musi być publiczna. Pobieram z niej 25 najnowszych postów 3 razy dziennie w dni robocze."],
+    xprofil: ["Profile", "Profile z X", "@profil lub link, może być kilka", "Profile zapiszą się, ale ich posty nie są jeszcze podłączone. Na razie dodawaj je do swojej listy na X."] } },
+  facebook: { tytul: "Dodaj strony z Facebooka", typy: { facebook: ["Strony", "Strony z Facebooka", "nazwa strony lub link, może być kilka", "Strony zapiszą się, ale Facebook nie jest jeszcze podłączony."] } },
+  tiktok: { tytul: "Dodaj profile z TikToka", typy: { tiktok: ["Profile", "Profile z TikToka", "@profil lub link, może być kilka", "Profile zapiszą się, ale TikTok nie jest jeszcze podłączony."] } },
+  wykop: { tytul: "Dodaj kanał z Wykopu", typy: { wykop: ["Kanał RSS", "Adres kanału RSS z Wykopu", "https://wykop.pl/…", "Strona główna Wykopu jest już podłączona. Tu dodasz inny kanał RSS z tego serwisu.", true] } },
+  reddit: { tytul: "Dodaj społeczności z Reddita", typy: { reddit: ["Społeczności", "Społeczności z Reddita", "r/Polska lub link, może być kilka", "Reddit często odmawia pobierania, więc część społeczności może nie działać."] } } };
+const PROFILE = {
+  xprofil: { wzor: /^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com\/@?(\w{1,15})(?:[/?#].*)?$/i, sam: /^@?(\w{1,15})$/, zle: /^(i|home|search|explore|hashtag|intent|settings)$/i, wpis: n => [`X: @${n}`, `xprofil: ${n}`] },
+  facebook: { wzor: /^(?:https?:\/\/)?(?:www\.|m\.|web\.)?(?:facebook|fb)\.com\/(profile\.php\?id=\d+|(?:people\/[^/?#]+\/\d+)|[\w.-]{2,80})(?:[/?#&].*)?$/i, sam: /^@?([\w.-]{2,80})$/, zle: /^(groups|watch|share|events|pages|reel|photo|login)$/i, wpis: n => [`Facebook: ${n.replace(/^profile\.php\?id=/, "profil ").replace(/^people\/([^/]+)\/.*/, "$1")}`, `facebook: ${n}`] },
+  tiktok: { wzor: /^(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\/@([\w.]{2,24})(?:[/?#].*)?$/i, sam: /^@?([\w.]{2,24})$/, zle: /^$/, wpis: n => [`TikTok: @${n}`, `tiktok: ${n}`] },
+  reddit: { wzor: /^(?:https?:\/\/)?(?:www\.|old\.)?reddit\.com\/r\/(\w{2,21})(?:[/?#].*)?$/i, sam: /^(?:\/?r\/)?(\w{2,21})$/i, zle: /^$/, wpis: n => [`Reddit: r/${n}`, `https://www.reddit.com/r/${n}/.rss`] } };
+const typTeraz = () => SEKCJE[sekcja].typy[$("typ").value];
+$("typ").onchange = () => {
+  const [, l, p, h, nazwa] = typTeraz(); $("l-adres").textContent = l; $("adres").placeholder = p; $("h-adres").textContent = h;
+  $("wiersz-nazwa").hidden = !nazwa; $("nazwa").required = !!nazwa;
+};
 $("dodaj").onsubmit = e => {
   e.preventDefault();
-  const typ = $("typ").value, v = $("adres").value.trim(); let nazwa = $("nazwa").value.replace(/[|\r\n]/g, " ").trim(), adres;
-  if (typ === "x") {
-    const m = /lists\/(\d{5,})|^(\d{5,})$/.exec(v);
-    if (!m) return info("To nie wygląda na link do listy. Powinien wyglądać tak: https://x.com/i/lists/123…", true);
-    if (linie.some(l => l !== null && czytaj(l)?.on && czytaj(l).adres.startsWith("xlista:"))) return info("Możesz mieć jedną listę z X naraz. Najpierw usuń lub wyłącz obecną.", true);
-    adres = "xlista: " + (m[1] || m[2]); if (!/^X:/.test(nazwa)) nazwa = "X: " + nazwa;
-  } else if (typ === "temat") {
-    const h = v.replace(/["|]/g, "").split(",").map(x => x.trim()).filter(Boolean);
-    if (!h.length) return info("Wpisz przynajmniej jedno hasło.", true);
-    if (h.join(" ").split(/\s+/).length > 12) return info("Za dużo słów. Google czyta około 12, więc podziel to na dwa źródła.", true);
-    adres = "google: " + h.map(x => /\s/.test(x) ? `"${x}"` : x).join(" OR ");
+  const typ = $("typ").value, v = $("adres").value.trim(), nowe = [], mam = linie.filter(l => l !== null).map(czytaj).filter(Boolean);
+  const jest = (nazwa, adres) => [...mam, ...nowe].find(z => z.adres.toLowerCase() === adres.toLowerCase() || z.nazwa.toLowerCase() === nazwa.toLowerCase());
+  if (PROFILE[typ]) {
+    const { wzor, sam, zle, wpis } = PROFILE[typ], nieznane = []; let byly = 0;
+    for (const c of v.split(/[\s,;]+/).filter(Boolean)) {
+      const m = wzor.exec(c) || sam.exec(c); if (!m || zle.test(m[1])) { nieznane.push(c); continue; }
+      const [nazwa, adres] = wpis(m[1]); if (jest(nazwa, adres)) byly++; else nowe.push({ nazwa, adres });
+    }
+    if (nieznane.length) return info(`Nie rozpoznaję: ${nieznane.slice(0, 3).join(", ")}. Wpisz samą nazwę albo wklej link.`, true);
+    if (!nowe.length) return info(byly ? "To już jest na liście." : "Wpisz przynajmniej jedną nazwę.", true);
+    if (typ === "xprofil" && mam.filter(z => z.adres.startsWith("xprofil:")).length + nowe.length > LIMIT_PROFILI) return info(`Możesz mieć najwyżej ${LIMIT_PROFILI} profili z X.`, true);
   } else {
-    let u; try { u = new URL(/^https?:\/\//i.test(v) ? v : "https://" + v); } catch {}
-    if (!u || !u.hostname.includes(".")) return info("To nie wygląda na adres strony. Wpisz np. https://portal.pl/feed.", true);
-    adres = typ === "portal" ? `google: site:${u.hostname.replace(/^www\./, "")}` : u.href.replace(/\|/g, "%7C");
+    let nazwa = $("nazwa").value.replace(/[|\r\n]/g, " ").trim(), adres;
+    if (typ === "xlista") {
+      const m = /lists\/(\d{5,})|^(\d{5,})$/.exec(v);
+      if (!m) return info("To nie wygląda na link do listy. Powinien wyglądać tak: https://x.com/i/lists/123…", true);
+      if (mam.some(z => z.on && z.adres.startsWith("xlista:"))) return info("Możesz mieć jedną listę z X naraz. Najpierw usuń lub wyłącz obecną.", true);
+      adres = "xlista: " + (m[1] || m[2]); nazwa = mam.some(z => z.nazwa === "X: moja lista") ? `X: lista ${m[1] || m[2]}` : "X: moja lista";
+    } else if (typ === "temat") {
+      const h = v.replace(/["|]/g, "").split(",").map(x => x.trim()).filter(Boolean);
+      if (!h.length) return info("Wpisz przynajmniej jedno hasło.", true);
+      if (h.join(" ").split(/\s+/).length > 12) return info("Za dużo słów. Google czyta około 12, więc podziel to na dwa źródła.", true);
+      adres = "google: " + h.map(x => /\s/.test(x) ? `"${x}"` : x).join(" OR ");
+    } else {
+      let u; try { u = new URL(/^https?:\/\//i.test(v) ? v : "https://" + v); } catch {}
+      if (!u || !u.hostname.includes(".")) return info("To nie wygląda na adres strony. Wpisz np. https://portal.pl/feed.", true);
+      if (typ === "wykop" && !/(^|\.)wykop\.pl$/i.test(u.hostname)) return info("To nie jest adres z Wykopu. Inne kanały RSS dodasz w sekcji Newsy.", true);
+      adres = typ === "portal" ? `google: site:${u.hostname.replace(/^www\./, "")}` : u.href.replace(/\|/g, "%7C");
+      if (typ === "wykop" && !/wykop/i.test(nazwa)) nazwa = "Wykop: " + nazwa;
+    }
+    if (adres.startsWith("google:") && !/^google/i.test(nazwa)) nazwa = "Google: " + nazwa;
+    const d = jest(nazwa, adres); if (d) return info(`Masz już takie źródło: ${d.nazwa}.`, true);
+    nowe.push({ nazwa, adres });
   }
-  if (adres.startsWith("google:") && !/^google/i.test(nazwa)) nazwa = "Google: " + nazwa;
-  const s = linie.filter(l => l !== null).map(czytaj).filter(Boolean), d = s.find(z => z.adres === adres || z.nazwa.toLowerCase() === nazwa.toLowerCase());
-  if (d) return info(`Masz już takie źródło: ${d.nazwa}.`, true);
-  linie.push(pisz({ on: true, tryb: "wszystko", nazwa, adres })); info(""); $("adres").value = $("nazwa").value = ""; $("szukaj").value = ""; rysuj(); $("adres").focus();
+  for (const z of nowe) linie.push(pisz({ on: true, tryb: "wszystko", ...z }));
+  const gdzie = dzialWpisu(nowe[0]);
+  info(gdzie === sekcja ? "" : "Dodano. To źródło znajdziesz w innej sekcji, bo jego adres pasuje do innej zakładki.");
+  $("adres").value = $("nazwa").value = $("szukaj").value = ""; rysuj(); $("adres").focus();
 };
 function pokaz(p) {
   document.querySelectorAll("nav button").forEach(b => { const t = b.dataset.p === p; b.setAttribute("aria-selected", t); if (t) b.scrollIntoView({ block: "nearest", inline: "nearest" }); });
@@ -308,11 +308,15 @@ function pokaz(p) {
 }
 function ustawienia(u) {
   if (!$("panel").open) { info(""); $("panel").showModal(); }
-  document.querySelectorAll(".dzialy button").forEach(b => b.setAttribute("aria-selected", b.dataset.u === u));
-  $("p-zrodla").hidden = u !== "zrodla"; $("p-klucz").hidden = u !== "klucz"; $("info-u").hidden = true;
-  if (u === "klucz") polaczenie();
+  const konto = u === "klucz"; if (!konto) sekcja = u in SEKCJE ? u : "newsy";
+  document.querySelectorAll(".dzialy button").forEach(b => b.setAttribute("aria-selected", b.dataset.u === (konto ? u : sekcja)));
+  $("p-zrodla").hidden = konto; $("p-klucz").hidden = !konto; $("info-u").hidden = true;
+  if (konto) return polaczenie();
+  const { tytul, typy } = SEKCJE[sekcja], k = Object.keys(typy);
+  $("t-dodaj").textContent = tytul; $("typ").replaceChildren(...k.map(x => new Option(typy[x][0], x))); $("wiersz-typ").hidden = k.length < 2;
+  $("adres").value = $("nazwa").value = $("szukaj").value = ""; $("typ").onchange(); rysuj();
 }
-$("ustaw").onclick = () => ustawienia("zrodla");
+$("ustaw").onclick = () => ustawienia(dzial);
 $("zamknij").onclick = () => $("panel").close();
 $("panel").onclick = e => { if (e.target === $("panel")) $("panel").close(); };
 document.querySelectorAll(".dzialy button").forEach(b => b.onclick = () => ustawienia(b.dataset.u));
