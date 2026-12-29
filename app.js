@@ -161,8 +161,8 @@ function dzialWpisu(z) {
   return /^x:| x(lista|profil):/.test(t) ? "x" : /facebook/.test(t) ? "facebook" : /tiktok/.test(t) ? "tiktok" : /wykop/.test(t) ? "wykop" : "newsy";
 }
 const dzialZrodla = nazwa => dzialWpisu(linie.filter(l => l !== null).map(czytaj).find(z => z && z.nazwa === nazwa) || { nazwa, adres: "" });
-function kafelek(n) {
-  const konto = /tiktok\.com\/@([\w.]+)/.exec(n.l)?.[1], opis = n.t.replace(/^.*? na TikToku: /, ""), nowy = +n.d > prog;
+function kafelek(n, ulub) {
+  const konto = /tiktok\.com\/@([\w.]+)/.exec(n.l)?.[1], opis = n.t.replace(/^.*? na TikToku: /, ""), nowy = !ulub && +n.d > prog;
   const a = el("a", { className: "film", target: "_blank", rel: "noopener noreferrer" }); if (/^https?:\/\//.test(n.l)) a.href = n.l;
   if (n.i.startsWith("https://")) { const o = el("img", { alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" }); o.onerror = () => o.remove(); o.src = n.i; a.append(o); }
   a.append(el("div", { className: "podpis" }, el("strong", { textContent: konto ? "@" + konto : n.z }), el("span", { textContent: opis === "nowy film" ? "Bez opisu" : opis })));
@@ -185,9 +185,9 @@ function rysujNewsy() {
   const q = bezOg($("szukaj-n").value.trim()), z = $("z-newsow").value, w = wDziale.filter(n => (!z || n.z === z) && (!q || bezOg(n.t).includes(q)));
   const noweTu = ulub ? 0 : w.filter(n => +n.d > prog).length;
   $("ile-n").textContent = w.length ? `${ulub ? "Zapisanych" : "Wpisów z ostatniej doby"}: ${w.length}${noweTu ? `, nowych od ostatniej wizyty: ${noweTu}` : ""}` : wDziale.length ? "Nic nie pasuje. Zmień hasło albo źródło." : DZIALY[dzial];
-  $("newsy").className = dzial === "tiktok" ? "kafelki" : "";
+  $("newsy").className = dzial === "tiktok" ? "kafelki" : ulub ? "kafelki mieszane" : "";
   $("newsy").replaceChildren(...w.slice(0, ilePokaz).map(n => {
-    if (dzial === "tiktok") return kafelek(n);
+    if (dzial === "tiktok" || ulub && /tiktok\.com\//.test(n.l)) return kafelek(n, ulub);
     const a = el("a", { textContent: n.t, target: "_blank", rel: "noopener noreferrer" }); if (/^https?:\/\//.test(n.l)) a.href = n.l;
     const w = el("li", { className: !ulub && +n.d > prog ? "nowy" : "" }, el("div", {}, a, el("div", { className: "cichy", textContent: n.d.toLocaleString("pl-PL", { weekday: "short", ...(ulub ? { day: "numeric", month: "long" } : {}), hour: "2-digit", minute: "2-digit" }) }), reakcje(n)));
     if (n.i.startsWith("https://")) { const o = el("img", { alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" }); o.onerror = () => o.remove(); o.src = n.i; w.append(o); }
@@ -367,3 +367,20 @@ window.addEventListener("beforeunload", e => { if (zmienione().length) e.prevent
 start();
 document.addEventListener("visibilitychange", () => { if (!klucz || !$("login").hidden) return; if (!document.hidden) { odswiezWyniki(); wczytajOceny(); } else if (Object.keys(czekajace).length) { clearTimeout(zegarOcen); wyslijOceny(); } });
 setInterval(() => { if (!document.hidden && klucz && $("login").hidden) odswiezWyniki(); }, 600000);
+
+// Nowa wersja aplikacji wczytuje się sama, gdy nic nie jest w trakcie edycji.
+const WERSJA = +(/v=(\d+)/.exec(document.querySelector('script[src^="app.js"]').src)?.[1] || 0);
+let wersjaSprawdzona = 0;
+async function sprawdzWersje() {
+  if (document.hidden || Date.now() - wersjaSprawdzona < 60000) return; wersjaSprawdzona = Date.now();
+  try {
+    const r = await fetch(`./?w=${Date.now()}`, { cache: "no-store" }); if (!r.ok) return;
+    const nowa = +(/app\.js\?v=(\d+)/.exec(await r.text())?.[1] || 0);
+    if (nowa <= WERSJA || new URL(location.href).searchParams.get("w") === String(nowa)) return;
+    if (zmienione().length || $("panel").open || $("pole-klucz").value || $("szukaj-n").value) { wersjaSprawdzona = 0; return; }
+    location.replace(`./?w=${nowa}`);
+  } catch {}
+}
+sprawdzWersje();
+document.addEventListener("visibilitychange", sprawdzWersje);
+setInterval(sprawdzWersje, 300000);
