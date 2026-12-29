@@ -697,14 +697,16 @@ setInterval(() => { if (!document.hidden && klucz && !zastepczy && $("login").hi
 // Nowa wersja aplikacji wczytuje się sama, gdy nic nie jest w trakcie edycji.
 const WERSJA = +(/v=(\d+)/.exec(document.querySelector('script[src^="app.js"]').src)?.[1] || 0);
 let wersjaSprawdzona = 0;
-async function sprawdzWersje() {
-  if (document.hidden || Date.now() - wersjaSprawdzona < 60000) return; wersjaSprawdzona = Date.now();
+$("wersja").textContent = `Wersja ${WERSJA}`;
+$("aktualizuj").onclick = async () => { $("aktualizuj").disabled = true; $("aktualizuj").textContent = "Sprawdzam…"; await sprawdzWersje(true); $("aktualizuj").disabled = false; $("aktualizuj").textContent = "Masz najnowszą"; };
+async function sprawdzWersje(recznie) {
+  if (recznie !== true && (document.hidden || Date.now() - wersjaSprawdzona < 60000)) return; wersjaSprawdzona = Date.now();
   try {
     const r = await fetch(`./?w=${Date.now()}`, { cache: "no-store" }); if (!r.ok) return;
     const nowa = +(/app\.js\?v=(\d+)/.exec(await r.text())?.[1] || 0);
-    if (nowa <= WERSJA || new URL(location.href).searchParams.get("w") === String(nowa)) return;
-    if (zmienione().length || $("panel").open || $("pole-klucz").value || $("szukaj-n").value) { wersjaSprawdzona = 0; return; }
-    location.replace(`./?w=${nowa}`);
+    if (nowa <= WERSJA || recznie !== true && new URL(location.href).searchParams.get("w") === String(nowa)) return;
+    if (recznie !== true && $("panel").open || zmienione().length || $("pole-klucz").value || $("szukaj-n").value) { wersjaSprawdzona = 0; return; }
+    location.replace(`./?w=${nowa}${recznie === true ? "&t=" + Date.now() : ""}`); if (recznie === true) await new Promise(() => {});
   } catch {}
 }
 sprawdzWersje();

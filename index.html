@@ -56,6 +56,7 @@ input,select{width:100%;font:inherit;color:inherit;background:var(--pole);border
 .pomoc{color:var(--cichy);font-size:.88rem;margin:.35rem 0 0}
 .btn{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:4px;background:var(--tusz);color:var(--tlo);padding:.6rem 1rem}
 .btn.lekki{background:transparent;color:inherit;border:1px solid currentColor}
+.stopka-u{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-top:2rem;padding-top:1rem;border-top:1px solid var(--linia)}
 .przyciski{display:flex;flex-wrap:wrap;gap:.7rem;margin-top:1rem}
 .btn:disabled{opacity:.5;cursor:default}
 form .btn{margin-top:1.1rem}
@@ -128,7 +129,7 @@ ul{list-style:none;margin:0;padding:0}
 </div>
 <section id="login" hidden>
 <h2>Zaloguj się</h2>
-<p class="pomoc">Wersja 34</p>
+<p class="pomoc">Wersja 35</p>
 <p id="blad-logowania" class="blad" role="alert" hidden></p>
 <form id="f-login"><label for="pole-klucz">Klucz dostępu</label><input id="pole-klucz" type="password" autocomplete="current-password" placeholder="github_pat_…" required><button class="btn">Zaloguj</button></form>
 <button class="btn" id="ponow" hidden>Spróbuj ponownie</button>
@@ -161,8 +162,9 @@ ul{list-style:none;margin:0;padding:0}
 <div><h2 id="t-lista">Dodane</h2><input class="szukaj" id="szukaj" type="search" placeholder="Szukaj źródła" aria-label="Szukaj źródła"><ul id="lista"></ul></div>
 </section>
 <section id="p-klucz" hidden><div id="klucz"></div></section>
+<div class="stopka-u"><span class="cichy" id="wersja"></span><button class="btn lekki" id="aktualizuj">Sprawdź aktualizację</button></div>
 </div>
 <div id="pasek" hidden><span id="ile"></span><button class="btn" id="zapisz">Zapisz zmiany</button><button class="btn lekki" id="cofnij">Cofnij</button></div>
 </dialog>
-<script src="app.js?v=34"></script>
+<script src="app.js?v=35"></script>
 </body></html>
