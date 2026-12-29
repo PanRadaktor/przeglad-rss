@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self' https:; media-src https:; frame-src https://www.tiktok.com https://platform.twitter.com https://platform.x.com; manifest-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; worker-src 'self'; img-src 'self' https:; media-src https:; frame-src https://www.tiktok.com https://platform.twitter.com https://platform.x.com; manifest-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>ASZdziennik</title>
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
@@ -56,6 +56,7 @@ input,select{width:100%;font:inherit;color:inherit;background:var(--pole);border
 .pomoc{color:var(--cichy);font-size:.88rem;margin:.35rem 0 0}
 .btn{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:4px;background:var(--tusz);color:var(--tlo);padding:.6rem 1rem}
 .btn.lekki{background:transparent;color:inherit;border:1px solid currentColor}
+.przyciski{display:flex;flex-wrap:wrap;gap:.7rem;margin-top:1rem}
 .btn:disabled{opacity:.5;cursor:default}
 form .btn{margin-top:1.1rem}
 .szukaj{max-width:320px;margin-bottom:.6rem}
@@ -127,7 +128,7 @@ ul{list-style:none;margin:0;padding:0}
 </div>
 <section id="login" hidden>
 <h2>Zaloguj się</h2>
-<p class="pomoc">Wersja 33</p>
+<p class="pomoc">Wersja 34</p>
 <p id="blad-logowania" class="blad" role="alert" hidden></p>
 <form id="f-login"><label for="pole-klucz">Klucz dostępu</label><input id="pole-klucz" type="password" autocomplete="current-password" placeholder="github_pat_…" required><button class="btn">Zaloguj</button></form>
 <button class="btn" id="ponow" hidden>Spróbuj ponownie</button>
@@ -145,7 +146,7 @@ ul{list-style:none;margin:0;padding:0}
 <div class="gora"><h2 id="t-panel">Ustawienia</h2><button class="ikonka" id="zamknij" aria-label="Zamknij ustawienia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
 <div class="srodek">
 <div class="zbieranie"><h3>Ostatnie zbieranie</h3><p id="stan">Wczytuję…</p><button class="btn lekki" id="zbierz">Zbierz teraz</button></div>
-<div class="dzialy" role="tablist"><button role="tab" data-u="newsy" aria-selected="false">Newsy</button><button role="tab" data-u="x" aria-selected="false">X</button><button role="tab" data-u="facebook" aria-selected="false">Facebook</button><button role="tab" data-u="tiktok" aria-selected="false">TikTok</button><button role="tab" data-u="wykop" aria-selected="false">Wykop</button><button role="tab" data-u="klucz" aria-selected="false">Konto</button></div>
+<div class="dzialy" role="tablist"><button role="tab" data-u="newsy" aria-selected="false">Newsy</button><button role="tab" data-u="x" aria-selected="false">X</button><button role="tab" data-u="facebook" aria-selected="false">Facebook</button><button role="tab" data-u="tiktok" aria-selected="false">TikTok</button><button role="tab" data-u="wykop" aria-selected="false">Wykop</button><button role="tab" data-u="klucz" aria-selected="false">Powiadomienia i konto</button></div>
 <p id="info-u" class="info" role="status" hidden></p>
 <section id="p-zrodla">
 <div class="panel"><h2 id="t-dodaj"></h2>
@@ -163,5 +164,5 @@ ul{list-style:none;margin:0;padding:0}
 </div>
 <div id="pasek" hidden><span id="ile"></span><button class="btn" id="zapisz">Zapisz zmiany</button><button class="btn lekki" id="cofnij">Cofnij</button></div>
 </dialog>
-<script src="app.js?v=33"></script>
+<script src="app.js?v=34"></script>
 </body></html>

@@ -75,7 +75,7 @@ async function start() {
     if ([401, 403, 404].includes(e.kod)) { if (e.kod === 401) await usunKopie(); return logowanie(e.message); }
     return zastepczo(e);
   }
-  zastepczy = false; info(""); $("login").hidden = true; zamek(false); await wczytajWidziane(true); odswiezWyniki(); wczytajOceny(); wczytajUlub();
+  zastepczy = false; info(""); $("login").hidden = true; zamek(false); await wczytajWidziane(true); odswiezWyniki(); wczytajOceny(); wczytajUlub(); pilnujPush();
 }
 // GitHub chwilowo nie odpowiada: pokazujemy zapisaną kopię i publiczny kanał z newsami, a pełne dane wracają same.
 let zastepczy = false;
@@ -589,13 +589,64 @@ $("panel").onclick = e => { if (e.target === $("panel")) $("panel").close(); };
 document.querySelectorAll(".dzialy button").forEach(b => b.onclick = () => ustawienia(b.dataset.u));
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => pokaz(b.dataset.p));
 function zapamietaj(k) { try { k ? localStorage.setItem("radar-klucz", k) : localStorage.removeItem("radar-klucz"); } catch {} klucz = k; }
+// Powiadomienia: adres tego urządzenia trafia do odbiorcy.json w prywatnym repozytorium, a wysyła je powiadom.py.
+const pushDziala = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const subskrypcja = async () => { try { return await (await navigator.serviceWorker.getRegistration("./"))?.pushManager.getSubscription() ?? null; } catch { return null; } };
+async function zapiszOdbiorce(e, dodaj) {
+  for (let proba = 0; ; proba++) {
+    let sha, lista = [];
+    try { const j = await api("odbiorcy.json"); sha = j.sha; lista = JSON.parse(z64(j.content)).odbiorcy || []; } catch (x) { if (x.kod !== 404) throw x; }
+    const jest = lista.some(o => o.e === e); if (jest === dodaj) return;
+    const nowa = dodaj ? [...lista, { e, k: Math.floor(Date.now() / 1000) }].slice(-20) : lista.filter(o => o.e !== e);
+    try { await api("odbiorcy.json", { method: "PUT", body: JSON.stringify({ message: "Powiadomienia: lista urządzeń", content: do64(JSON.stringify({ odbiorcy: nowa }) + "\n"), branch: GALAZ, ...(sha ? { sha } : {}) }) }); return; }
+    catch (x) { if (proba > 2 || ![409, 422].includes(x.kod)) throw x; }
+  }
+}
+async function wlaczPush() {
+  const zgoda = await Notification.requestPermission();   // musi być pierwsze: przeglądarka wymaga stuknięcia
+  if (zgoda !== "granted") throw new Error("Powiadomienia są zablokowane. Włącz je w ustawieniach telefonu albo przeglądarki dla ASZdziennika i spróbuj ponownie.");
+  const r = await navigator.serviceWorker.register("sw.js", { scope: "./" }); await navigator.serviceWorker.ready;
+  const { klucz: k } = JSON.parse(await pobierz("push.json")), bajty = Uint8Array.from(atob(k.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  let sub = await r.pushManager.getSubscription(); const stary = sub?.options?.applicationServerKey;
+  if (stary && String(new Uint8Array(stary)) !== String(bajty)) { await sub.unsubscribe(); sub = null; }
+  sub ??= await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bajty });
+  await zapiszOdbiorce(sub.endpoint, true); doLokalnych("asz-push", sub.endpoint);
+}
+async function wylaczPush() {
+  const sub = await subskrypcja(), e = sub?.endpoint || zLokalnych("asz-push", null);
+  if (e) await zapiszOdbiorce(e, false); try { await sub?.unsubscribe(); localStorage.removeItem("asz-push"); } catch {}
+}
+async function probnyPush() {
+  let sha; try { sha = (await api("powiadomienie.txt")).sha; } catch (x) { if (x.kod !== 404) throw x; }
+  await api("powiadomienie.txt", { method: "PUT", body: JSON.stringify({ message: "Próbne powiadomienie", content: do64(`proba ${Date.now()}\n`), branch: GALAZ, ...(sha ? { sha } : {}) }) });
+}
+// Przeglądarka czasem wymienia adres urządzenia: przy starcie sprawdzamy, czy zapisany jest nadal aktualny.
+async function pilnujPush() {
+  const byl = zLokalnych("asz-push", null); if (!byl || !pushDziala() || Notification.permission !== "granted") return;
+  try { navigator.serviceWorker.register("sw.js", { scope: "./" }); const sub = await subskrypcja(); if (sub && sub.endpoint !== byl) { await zapiszOdbiorce(sub.endpoint, true); await zapiszOdbiorce(byl, false); doLokalnych("asz-push", sub.endpoint); } } catch {}
+}
+function sekcjaPush() {
+  const d = el("div", { className: "panel" }), iphone = /iPhone|iPad/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform), zIkony = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  const opis = el("p", { className: "pomoc" }), stan = el("p", { className: "pomoc" }); stan.setAttribute("role", "status");
+  d.append(el("h2", { textContent: "Powiadomienia" }), opis);
+  if (iphone && !zIkony) { opis.textContent = "Na iPhonie działają tylko w aplikacji z ekranu początkowego. W Safari stuknij „Udostępnij”, potem „Do ekranu początkowego”, otwórz ASZdziennik z nowej ikony i wróć tutaj."; return d; }
+  if (!pushDziala()) { opis.textContent = "Ta przeglądarka ich nie obsługuje. Na komputerze użyj Safari, Chrome albo Firefoksa, na iPhonie potrzebny jest iOS 16.4 lub nowszy."; return d; }
+  opis.textContent = "„Przejrzyj najnowsze treści” w dni robocze o 9:00, 12:00 i 14:00. Ustawienie dotyczy tylko tego urządzenia.";
+  const glowny = el("button", { className: "btn" }), proba = el("button", { className: "btn lekki", textContent: "Wyślij próbne" }), rzad = el("div", { className: "przyciski" }, glowny, proba); d.append(rzad, stan);
+  let wl = false; const pokazStan = () => { glowny.textContent = wl ? "Wyłącz powiadomienia" : "Włącz powiadomienia"; glowny.className = wl ? "btn lekki" : "btn"; proba.hidden = !wl; };
+  const praca = async (f, ok) => { glowny.disabled = proba.disabled = true; stan.className = "pomoc"; stan.textContent = "Chwilę…"; try { await f(); stan.textContent = ok; } catch (e) { stan.className = "pomoc blad"; stan.textContent = e.message || "Nie udało się. Sprawdź internet i spróbuj ponownie."; } glowny.disabled = proba.disabled = false; pokazStan(); };
+  glowny.onclick = () => praca(async () => { await (wl ? wylaczPush() : wlaczPush()); wl = !wl; }, wl ? "Wyłączone na tym urządzeniu." : "Włączone na tym urządzeniu.");
+  proba.onclick = () => praca(probnyPush, "Wysłane. Przyjdzie w ciągu minuty, możesz zamknąć aplikację.");
+  pokazStan(); subskrypcja().then(s => { wl = !!s && !!zLokalnych("asz-push", null) && Notification.permission === "granted"; pokazStan(); }); return d;
+}
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data === "wszystko" && $("login").hidden) { if ($("panel").open && !zmienione().length) $("panel").close(); if ($("galeria").open) $("galeria").close(); pokaz("wszystko"); } });
 function polaczenie() {
-  $("klucz").replaceChildren(el("h2", { textContent: "Zalogowano" }), el("p", { textContent: "Klucz jest zapisany tylko na tym urządzeniu. Źródła, oceny i wpisy leżą w prywatnym repozytorium." }),
+  $("klucz").replaceChildren(sekcjaPush(), el("h2", { textContent: "Zalogowano" }), el("p", { textContent: "Klucz jest zapisany tylko na tym urządzeniu. Źródła, oceny i wpisy leżą w prywatnym repozytorium." }),
     el("p", { className: "pomoc", textContent: "Ulubione, oceny, źródła i liczniki nowych wpisów są wspólne dla wszystkich urządzeń, na których się zalogujesz. Tytuły, leady i linki do widgetów są publiczne." }),
     el("p", { className: "pomoc", textContent: `Zapytania do GitHuba z tego urządzenia w ostatniej godzinie: ${zapytania.filter(t => t > Date.now() - 36e5).length}.${limitKonta ? ` Całe konto: ${limitKonta.u} z ${limitKonta.z}, limit odnowi się o ${godz(limitKonta.od)}.` : ""}` }),
     el("button", { className: "btn lekki", textContent: "Wyloguj", onclick: async () => {
       if ((Object.keys(czekajace).length || Object.keys(ulubCzek).length) && !confirm("Część ulubionych lub ocen nie została jeszcze wysłana i zniknie. Wylogować mimo to?")) return;
-      try { localStorage.removeItem("asz-oceny"); localStorage.removeItem("asz-czekajace"); localStorage.removeItem("asz-ulubione"); localStorage.removeItem("asz-ulub-czek"); } catch {} await usunKopie(); zapamietaj(null); location.reload(); } }));
+      try { localStorage.removeItem("asz-oceny"); localStorage.removeItem("asz-czekajace"); localStorage.removeItem("asz-ulubione"); localStorage.removeItem("asz-ulub-czek"); } catch {} if (zLokalnych("asz-push", null)) await Promise.race([wylaczPush().catch(() => {}), new Promise(r => setTimeout(r, 6000))]); await usunKopie(); zapamietaj(null); location.reload(); } }));
 }
 $("nowy-klucz").href = "https://github.com/settings/personal-access-tokens/new?" + new URLSearchParams({ name: "ASZdziennik", description: "Logowanie do aplikacji", target_name: REPO.split("/")[0], expires_in: "365", contents: "write" });
 function logowanie(blad = "", ponow = false) {
