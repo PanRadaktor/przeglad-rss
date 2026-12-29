@@ -154,6 +154,7 @@ const DZIALY = {
   tiktok: "Nie ma filmów z TikToka z ostatniej doby. Profile dodasz w ustawieniach.",
   wykop: "Nie ma wpisów z Wykopu z ostatniej doby. Sprawdź jego stan w ustawieniach.",
   ulubione: "Nie masz jeszcze ulubionych. Stuknij serduszko przy wpisie, a trafi tutaj i nie zniknie po dobie." };
+const NAZWY = { wszystko: "Wszystko", newsy: "Newsy", x: "X", facebook: "Facebook", tiktok: "TikTok", wykop: "Wykop", ulubione: "Ulubione" };
 let dzial = "newsy", widziane = {}, progi = {};
 try { widziane = JSON.parse(localStorage.getItem("radar-widziane")) || {}; } catch {}
 progi = { ...widziane };
@@ -185,11 +186,12 @@ function rysujNewsy() {
   });
   const byl = $("z-newsow").value, nz = [...new Set(wDziale.map(n => n.z).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pl"));
   $("z-newsow").replaceChildren(new Option("Wszystkie źródła", ""), ...nz.map(n => new Option(n, n))); $("z-newsow").value = nz.includes(byl) ? byl : "";
-  $("z-newsow").hidden = nz.length < 2; $("szukaj-n").hidden = !wDziale.length;
+  $("lejek").classList.toggle("brak", nz.length < 2); $("z-newsow").disabled = nz.length < 2; $("lejek").classList.toggle("aktywny", !!$("z-newsow").value); $("lupa").disabled = !wDziale.length;
   const q = bezOg($("szukaj-n").value.trim()), z = $("z-newsow").value, w = wDziale.filter(n => (!z || n.z === z) && (!q || bezOg(n.t).includes(q)));
   const swiezy = n => +n.d > (progi[mapa.get(n.z)] ?? Infinity);
   const noweTu = ulub ? 0 : w.filter(swiezy).length;
-  $("ile-n").textContent = w.length ? `${ulub ? "Zapisanych" : "Wpisów z ostatniej doby"}: ${w.length}${noweTu ? `, nowych od ostatniej wizyty: ${noweTu}` : ""}` : wDziale.length ? "Nic nie pasuje. Zmień hasło albo źródło." : DZIALY[dzial];
+  const skad = [NAZWY[dzial], z].filter(Boolean).join(", ") + ". ";
+  $("ile-n").textContent = w.length ? `${skad}${ulub ? "Zapisanych" : "Wpisów z ostatniej doby"}: ${w.length}${noweTu ? `, nowych od ostatniej wizyty: ${noweTu}` : ""}` : wDziale.length ? "Nic nie pasuje. Zmień hasło albo źródło." : DZIALY[dzial];
   $("newsy").className = dzial === "tiktok" ? "kafelki" : ulub ? "kafelki mieszane" : wszystko ? "krotko" : "";
   $("newsy").replaceChildren(...w.slice(0, ilePokaz).map(n => {
     if (dzial === "tiktok" || ulub && /tiktok\.com\//.test(n.l)) return kafelek(n, ulub);
@@ -200,6 +202,12 @@ function rysujNewsy() {
   }));
   $("wiecej").hidden = w.length <= ilePokaz;
 }
+function szukanie(otworz) {
+  $("wiersz-szukaj").hidden = !otworz; $("lupa").setAttribute("aria-expanded", otworz); $("lupa").setAttribute("aria-label", otworz ? "Zamknij szukanie" : "Szukaj");
+  if (otworz) $("szukaj-n").focus(); else if ($("szukaj-n").value) { $("szukaj-n").value = ""; $("szukaj-n").oninput(); }
+}
+$("lupa").onclick = () => szukanie($("wiersz-szukaj").hidden);
+$("szukaj-n").onkeydown = e => { if (e.key === "Escape") { szukanie(false); $("lupa").focus(); } else if (e.key === "Enter") e.target.blur(); };
 $("szukaj-n").oninput = $("z-newsow").onchange = () => { ilePokaz = 100; rysujNewsy(); scrollTo(0, 0); };
 $("wiecej").onclick = () => { ilePokaz += 100; rysujNewsy(); };
 function opisStanu(z) {
@@ -318,7 +326,7 @@ function pokaz(p) {
   $("ulub").setAttribute("aria-pressed", wUlub); $("ulub").setAttribute("aria-label", wUlub ? "Wróć z ulubionych" : "Ulubione"); $("ulub").title = wUlub ? "Wróć" : "Ulubione";
   document.querySelectorAll("nav button").forEach(b => { const t = b.dataset.p === p; b.setAttribute("aria-selected", t); if (t) b.scrollIntoView({ block: "nearest", inline: "nearest" }); });
   const juz = dzial === p;
-  if (!juz) progi = { ...widziane }; dzial = p; ilePokaz = 100; $("szukaj-n").value = ""; $("z-newsow").value = ""; rysujNewsy(); scrollTo(0, 0);
+  if (!juz) progi = { ...widziane }; dzial = p; ilePokaz = 100; $("szukaj-n").value = ""; szukanie(false); $("z-newsow").value = ""; rysujNewsy(); scrollTo(0, 0);
 }
 function ustawienia(u) {
   if (!$("panel").open) { info(""); $("panel").showModal(); }
