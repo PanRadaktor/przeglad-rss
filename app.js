@@ -107,7 +107,7 @@ function wTle() {
   if ([...document.querySelectorAll("#newsy video")].some(v => !v.paused && !v.ended) || [...document.querySelectorAll("#newsy iframe")].some(widac)) { czekaTlo = setTimeout(wTle, 5000); return; }   // nie przerywamy oglądanego filmu
   const pod = $("belka").getBoundingClientRect().bottom, gora = l => l.getBoundingClientRect().top;
   const k = scrollY > 40 && [...$("newsy").children].find(l => gora(l) >= pod), a = k && k.querySelector("a")?.href, y = k && gora(k);
-  rysujNewsy(); if (!a) return;
+  rysujNewsy(); if (dzial === "extra") rysujExtra(); if (!a) return;
   const n = [...$("newsy").children].find(l => l.querySelector("a")?.href === a); if (n) scrollBy({ top: gora(n) - y, behavior: "instant" });
 }
 let posty = {}, ostatniePosty = "";
@@ -148,8 +148,8 @@ const doLokalnych = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v))
 let ulubione = zLokalnych("asz-ulubione", []), oceny = zLokalnych("asz-oceny", {}), czekajace = zLokalnych("asz-czekajace", {});
 let zegarOcen = 0, wysylam = false, probaOcen = 0;
 function serce(n) {
-  const jest = ulubione.some(u => u.l === n.l), byly = ulubione;
-  ulubione = jest ? ulubione.filter(u => u.l !== n.l) : [{ t: n.t, l: n.l, z: n.z, i: n.i, d: +n.d, k: Date.now(), ...(posty[n.l] ? { p: { ...posty[n.l], y: undefined } } : {}) }, ...ulubione];
+  const jest = ulubione.some(u => u.l === n.l), byly = ulubione, dane = n.r ? n.p : posty[n.l] || n.p;
+  ulubione = jest ? ulubione.filter(u => u.l !== n.l) : [{ t: n.t, l: n.l, z: n.z, i: n.i, d: +n.d, k: Date.now(), ...(n.r ? { r: 1 } : {}), ...(dane ? { p: { ...dane, y: undefined } } : {}) }, ...ulubione];
   if (!doLokalnych("asz-ulubione", ulubione)) { ulubione = byly; info("Nie udało się zapisać. Pamięć przeglądarki jest pełna albo wyłączona.", true); return; }
   ulubCzek[n.l] = { u: jest ? null : ulubione[0], k: Date.now() }; doLokalnych("asz-ulub-czek", ulubCzek); zaplanujUlub(1000);
 }
@@ -439,7 +439,7 @@ function rysujNewsy() {
   const kiedy = n => posty[n.l]?.k * 1000 || +n.d; if (["facebook", "tiktok", "x"].includes(dzial)) w.sort((a, b) => kiedy(b) - kiedy(a));
   $("newsy").classList.toggle("znaki", wszystko || ulub);
   $("newsy").replaceChildren(...w.slice(0, ilePokaz).map(n => {
-    const d = mapa.get(n.z) || dzialZrodla(n.z), li = WIDOKI[d](n, posty[n.l] || n.p || zTytulu(n), ulub);
+    const d = mapa.get(n.z) || dzialZrodla(n.z), li = n.r ? postRss(n, n.p || zTytulu(n), ulub) : WIDOKI[d](n, posty[n.l] || n.p || zTytulu(n), ulub);
     if (wszystko || ulub) li.append(znakDzialu(d)); return li;
   }));
   $("wiecej").hidden = w.length <= ilePokaz;
@@ -577,40 +577,49 @@ async function wczytajExtra() {
   rysujExtra();
 }
 function znakExtra() {
-  const b = document.querySelector('nav button[data-p="extra"]'); if (!b) return;
-  const w = wpisyExtra(); let nowe = w.filter(x => Date.parse(x.czas) > (widziane.extra || 0)).length;
+  if (!extra?.nazwa) return;
+  const b = $("notatki"), w = wpisyExtra(); let nowe = w.filter(x => Date.parse(x.czas) > (widziane.extra || 0)).length;
   if (nowe && dzial === "extra" && !document.hidden) {
     widziane.extra = Date.parse(w[0].czas); nowe = 0;
     try { localStorage.setItem("radar-widziane", JSON.stringify(widziane)); } catch {} zaplanujWidziane();
   }
-  b.querySelector(".liczba")?.remove();
-  if (nowe) { const l = el("span", { className: "liczba", textContent: nowe > 99 ? "99+" : nowe }); l.setAttribute("aria-label", `, nowych: ${nowe}`); b.append(l); }
+  b.classList.toggle("nowe", nowe > 0);
+  b.setAttribute("aria-label", nowe ? `${extra.nazwa}, nieprzeczytane: ${nowe}` : extra.nazwa);
 }
-function pozycjaExtra(p) {
+// Pozycja z zakładki jako wpis: kciuki i serduszko działają na niej tak samo jak na tym samym newsie.
+function wpisExtra(p, czas) {
+  const n = newsy.find(x => x.l === p.link);
+  let z = n?.z || ""; if (!z) try { z = new URL(p.link).hostname.replace(/^www\./, ""); } catch {}
+  const d = n?.d || new Date(czas), g = posty[p.link]?.g || (n?.i ? [n.i] : []);
+  return { t: String(p.tytul), l: p.link, z: z.replace(/^Google: /, ""), i: n?.i || "", d, r: 1, p: { x: [p.tekst, p.uwaga].filter(Boolean).join("\n\n"), g, k: Math.floor(+d / 1000) } };
+}
+function pozycjaExtra(p, czas) {
   return el("li", {},
     ...(p.tytul ? [el("h4", {}, p.link ? odnosnik(p.link, p.tytul) : String(p.tytul))] : []),
     ...(p.tekst ? [el("p", { textContent: p.tekst })] : []),
-    ...(p.uwaga ? [el("p", { className: "cichy", textContent: p.uwaga })] : []));
+    ...(p.uwaga ? [el("p", { className: "cichy", textContent: p.uwaga })] : []),
+    ...(p.tytul && /^https?:\/\//.test(p.link || "") ? [reakcje(wpisExtra(p, czas))] : []));
 }
 function rysujExtra() {
-  let b = document.querySelector('nav button[data-p="extra"]');
-  if (!extra?.nazwa) { b?.remove(); $("extra").replaceChildren(); if (dzial === "extra") pokaz("wszystko"); return; }
-  if (!b) { b = el("button", { onclick: () => pokaz("extra") }); b.setAttribute("role", "tab"); b.dataset.p = "extra"; b.setAttribute("aria-selected", dzial === "extra"); document.querySelector("nav button").after(b); }
-  b.textContent = extra.nazwa;
-  const otwarte = new Set([...$("extra").querySelectorAll("details[open]")].map(d => d.dataset.id)), dzis = new Date().toDateString();
+  const b = $("notatki");
+  if (!extra?.nazwa) { $("dol").hidden = true; $("extra").replaceChildren(); if (dzial === "extra") pokaz("wszystko"); return; }
+  $("dol").hidden = false; b.title = extra.nazwa;
+  const stan = new Map([...$("extra").querySelectorAll("details")].map(d => [d.dataset.id, d.open])), dzis = new Date().toDateString();
   const kiedy = t => { const d = new Date(t); return d.toLocaleString("pl-PL", d.toDateString() === dzis ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }); };
   $("extra").replaceChildren(...wpisyExtra().map((w, i) => {
     const s = el("summary", {}, ...(Date.parse(w.czas) > (progi.extra || 0) ? [el("em", { textContent: "Nowy" })] : []), el("strong", { textContent: kiedy(w.czas) }), el("span", { textContent: w.tytul || "" }));
-    const d = el("details", { open: i === 0 || otwarte.has(w.czas) }, s,
-      ...(w.sekcje || []).flatMap(x => [el("h3", { textContent: x.nazwa }), el("ul", {}, ...(x.pozycje || []).map(pozycjaExtra))]),
+    const d = el("details", { open: stan.has(w.czas) ? stan.get(w.czas) : i === 0 }, s,
+      ...(w.sekcje || []).flatMap(x => [el("h3", { textContent: x.nazwa }), el("ul", {}, ...(x.pozycje || []).map(q => pozycjaExtra(q, w.czas)))]),
       ...(w.stopka ? [el("p", { className: "pomoc", textContent: w.stopka })] : []));
     d.dataset.id = w.czas;
     return el("li", {}, d);
   }));
   znakExtra();
 }
-let poprzedni = "wszystko";
+let poprzedni = "wszystko", przedExtra = "wszystko";
 function pokaz(p) {
+  if (p === "extra" && dzial !== "extra" && dzial !== "ulubione") przedExtra = dzial;
+  $("notatki").setAttribute("aria-pressed", p === "extra");
   $("p-newsy").hidden = p === "extra"; $("p-extra").hidden = p !== "extra";
   const wUlub = p === "ulubione"; if (!wUlub) poprzedni = p;
   $("ulub").setAttribute("aria-pressed", wUlub); $("ulub").setAttribute("aria-label", wUlub ? "Wróć z ulubionych" : "Ulubione"); $("ulub").title = wUlub ? "Wróć" : "Ulubione";
@@ -630,6 +639,7 @@ function ustawienia(u) {
 }
 $("ustaw").onclick = () => ustawienia(dzial === "ulubione" ? poprzedni : dzial);
 $("ulub").onclick = () => pokaz(dzial === "ulubione" ? poprzedni : "ulubione");
+$("notatki").onclick = () => pokaz(dzial === "extra" ? przedExtra : "extra");
 $("zamknij-g").onclick = () => $("galeria").close(); $("galeria").onclick = e => { if (e.target.tagName !== "IMG" && !e.target.closest("button")) $("galeria").close(); };
 $("zamknij").onclick = () => $("panel").close();
 $("panel").onclick = e => { if (e.target === $("panel")) $("panel").close(); };
