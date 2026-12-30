@@ -44,9 +44,10 @@ main{padding:.9rem clamp(1rem,4vw,2.5rem);max-width:1100px;margin:0 auto}
 #extra h3{margin:.7rem 0 0;font-size:.82rem;text-transform:uppercase;letter-spacing:.06em;color:var(--cichy)}#extra h4{margin:.55rem 0 .15rem;font-size:1.2rem;line-height:1.25;overflow-wrap:anywhere}
 #extra p{margin:.2rem 0 .7rem;overflow-wrap:anywhere}#extra details>.pomoc{margin-top:.9rem}#extra a{color:inherit;text-decoration-color:var(--czerwony);text-underline-offset:3px}
 #info{text-align:center}
-#dol{position:fixed;inset:auto 0 0;z-index:5;display:flex;justify-content:center;padding:.4rem 0 calc(.4rem + env(safe-area-inset-bottom));background:var(--tlo);border-top:1px solid var(--linia)}
-#notatki{position:relative;display:grid;place-items:center;width:4.6rem;height:44px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--tusz);cursor:pointer}#notatki:hover{background:var(--pole)}#notatki svg{width:27px;height:27px;display:block}#notatki[aria-pressed=true]{background:var(--tusz);color:var(--tlo)}
-#notatki.nowe::after{content:"";position:absolute;right:1.15rem;top:5px;width:11px;height:11px;border-radius:50%;background:var(--czerwony);box-shadow:0 0 0 2px var(--tlo)}
+#dol{position:fixed;left:max(1.1rem,env(safe-area-inset-left));bottom:calc(1.1rem + env(safe-area-inset-bottom));z-index:5}
+#notatki{position:relative;display:grid;place-items:center;width:56px;height:56px;padding:0;border:1px solid var(--linia);border-radius:50%;background:var(--pole);background:color-mix(in srgb,var(--pole) 84%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:var(--tusz);box-shadow:0 6px 20px #00000038,0 1px 4px #00000024;cursor:pointer}#notatki svg{width:27px;height:27px;display:block}#notatki[aria-pressed=true]{background:var(--tusz);border-color:var(--tusz);color:var(--tlo)}
+@media(prefers-color-scheme:dark){#notatki{background:#232222;background:color-mix(in srgb,#232222 88%,transparent);border-color:#4a4747}}
+#notatki.nowe::after{content:"";position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--czerwony);box-shadow:0 0 0 2px var(--tlo)}
 #extra li li{padding-bottom:.5rem}
 #panel{position:fixed;inset:0 0 0 auto;width:min(760px,100%);height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-left:1px solid var(--linia);background:var(--tlo);color:var(--tusz);overflow:auto}
 #panel::backdrop{background:#0009}
@@ -137,7 +138,7 @@ ul{list-style:none;margin:0;padding:0}
 </div>
 <section id="login" hidden>
 <h2>Zaloguj się</h2>
-<p class="pomoc">Wersja 38</p>
+<p class="pomoc">Wersja 39</p>
 <p id="blad-logowania" class="blad" role="alert" hidden></p>
 <form id="f-login"><label for="pole-klucz">Klucz dostępu</label><input id="pole-klucz" type="password" autocomplete="current-password" placeholder="github_pat_…" required><button class="btn">Zaloguj</button></form>
 <button class="btn" id="ponow" hidden>Spróbuj ponownie</button>
@@ -176,5 +177,5 @@ ul{list-style:none;margin:0;padding:0}
 </div>
 <div id="pasek" hidden><span id="ile"></span><button class="btn" id="zapisz">Zapisz zmiany</button><button class="btn lekki" id="cofnij">Cofnij</button></div>
 </dialog>
-<script src="app.js?v=38"></script>
+<script src="app.js?v=39"></script>
 </body></html>
