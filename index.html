@@ -39,6 +39,10 @@ nav .liczba{position:absolute;right:-.15rem;top:-.55rem;margin:0;font-size:.68re
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 main{padding:.9rem clamp(1rem,4vw,2.5rem);max-width:1100px;margin:0 auto}
 #p-newsy{max-width:600px;margin:0 auto}
+#p-extra{max-width:600px;margin:0 auto}#extra,#extra ul{list-style:none;padding:0;margin:0}#extra>li{border-bottom:1px solid var(--linia)}
+#extra summary{cursor:pointer;padding:.9rem 0}#extra summary strong{margin-right:.55em}#extra em{font-style:normal;background:var(--czerwony);color:var(--na-czerwonym);font-weight:700;font-size:.82em;padding:.1em .5em;border-radius:3px;margin-right:.55em}
+#extra h3{margin:.7rem 0 0;font-size:.82rem;text-transform:uppercase;letter-spacing:.06em;color:var(--cichy)}#extra h4{margin:.55rem 0 .15rem;font-size:1.2rem;line-height:1.25;overflow-wrap:anywhere}
+#extra p{margin:.2rem 0 .7rem;overflow-wrap:anywhere}#extra details>.pomoc{margin-top:.9rem}#extra a{color:inherit;text-decoration-color:var(--czerwony);text-underline-offset:3px}
 #info{text-align:center}
 #panel{position:fixed;inset:0 0 0 auto;width:min(760px,100%);height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-left:1px solid var(--linia);background:var(--tlo);color:var(--tusz);overflow:auto}
 #panel::backdrop{background:#0009}
@@ -129,7 +133,7 @@ ul{list-style:none;margin:0;padding:0}
 </div>
 <section id="login" hidden>
 <h2>Zaloguj się</h2>
-<p class="pomoc">Wersja 36</p>
+<p class="pomoc">Wersja 37</p>
 <p id="blad-logowania" class="blad" role="alert" hidden></p>
 <form id="f-login"><label for="pole-klucz">Klucz dostępu</label><input id="pole-klucz" type="password" autocomplete="current-password" placeholder="github_pat_…" required><button class="btn">Zaloguj</button></form>
 <button class="btn" id="ponow" hidden>Spróbuj ponownie</button>
@@ -141,6 +145,7 @@ ul{list-style:none;margin:0;padding:0}
 <main>
 <section id="p-newsy">
 <p class="pomoc" id="ile-n"></p><ul id="newsy" class="posty"></ul><button class="btn lekki" id="wiecej" hidden>Pokaż starsze</button></section>
+<section id="p-extra" hidden><ul id="extra"></ul></section>
 </main>
 <dialog id="galeria" aria-label="Zdjęcia"><span id="ktore" aria-live="polite"></span><button class="ikonka" id="zamknij-g" aria-label="Zamknij zdjęcia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button><div id="zdjecia" tabindex="0"></div></dialog>
 <dialog id="panel" aria-labelledby="t-panel">
@@ -166,5 +171,5 @@ ul{list-style:none;margin:0;padding:0}
 </div>
 <div id="pasek" hidden><span id="ile"></span><button class="btn" id="zapisz">Zapisz zmiany</button><button class="btn lekki" id="cofnij">Cofnij</button></div>
 </dialog>
-<script src="app.js?v=36"></script>
+<script src="app.js?v=37"></script>
 </body></html>
