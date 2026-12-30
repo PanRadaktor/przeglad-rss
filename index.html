@@ -113,6 +113,8 @@ ul{list-style:none;margin:0;padding:0}
 .znalezisko{display:flex;gap:.95rem;align-items:center}.znalezisko>div{min-width:0}.znalezisko h2{margin-top:.25rem;font-size:1.3rem;line-height:1.22}.znalezisko button{flex:none;width:clamp(112px,32vw,160px);aspect-ratio:1;padding:0;border:0;border-radius:10px;overflow:hidden;background:var(--pole);cursor:zoom-in}.znalezisko img{display:block;width:100%;height:100%;object-fit:cover}
 .opis{font-size:1.2rem;line-height:1.42}
 .reakcje{display:flex;gap:.15rem;margin:.25rem 0 -.35rem -.65rem}.reakcja{cursor:pointer;display:grid;place-items:center;width:44px;height:40px;padding:0;border:0;border-radius:999px;background:none;color:var(--cichy)}.reakcja:hover{background:var(--pole);color:var(--tusz)}.reakcja svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}.reakcja[aria-pressed=true]{color:var(--czerwony)}.reakcja[aria-pressed=true] svg{fill:currentColor}
+.reakcja.zrobione svg{stroke-width:2.4}.reakcja.zrobione[aria-pressed=true]{width:40px;margin:0 2px;background:var(--czerwony);color:var(--na-czerwonym)}.reakcja.zrobione[aria-pressed=true] svg{fill:none;stroke-width:3}
+#archiwum li{padding:.8rem 0;border-top:1px solid var(--linia);overflow-wrap:anywhere}#archiwum a{color:inherit;font-weight:600;text-decoration-color:var(--czerwony);text-underline-offset:3px}#archiwum .reakcje{margin-top:.35rem;margin-bottom:-.5rem}
 .zamkniete #belka{border:0}.zamkniete .ikonka,.zamkniete nav,.zamkniete #dol,.zamkniete .filtry,.zamkniete main,.zamkniete #info{display:none!important}
 #login{max-width:420px;margin:2.6rem auto 0;padding:0 1.2rem}#login h2{font-size:1.4rem;margin:0 0 .4rem}#login .btn{width:100%;margin-top:1rem;padding:.8rem 1rem}#login details{margin-top:1.8rem;border-top:1px solid var(--linia);padding-top:1rem}#login summary{cursor:pointer;font-weight:600}#login ol{padding-left:1.3rem}#login li{margin:.5rem 0}#login a{color:inherit;text-decoration-color:var(--czerwony)}
 #pasek{position:sticky;bottom:0;background:var(--tusz);color:var(--tlo);padding:.8rem 1.5rem;display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;font-weight:600}
@@ -137,7 +139,7 @@ ul{list-style:none;margin:0;padding:0}
 </div>
 <section id="login" hidden>
 <h2>Zaloguj się</h2>
-<p class="pomoc">Wersja 40</p>
+<p class="pomoc">Wersja 41</p>
 <p id="blad-logowania" class="blad" role="alert" hidden></p>
 <form id="f-login"><label for="pole-klucz">Klucz dostępu</label><input id="pole-klucz" type="password" autocomplete="current-password" placeholder="github_pat_…" required><button class="btn">Zaloguj</button></form>
 <button class="btn" id="ponow" hidden>Spróbuj ponownie</button>
@@ -157,7 +159,7 @@ ul{list-style:none;margin:0;padding:0}
 <div class="gora"><h2 id="t-panel">Ustawienia</h2><button class="ikonka" id="zamknij" aria-label="Zamknij ustawienia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
 <div class="srodek">
 <div class="zbieranie"><h3>Ostatnie zbieranie</h3><p id="stan">Wczytuję…</p><button class="btn lekki" id="zbierz">Zbierz teraz</button></div>
-<div class="dzialy" role="tablist"><button role="tab" data-u="newsy" aria-selected="false">Newsy</button><button role="tab" data-u="x" aria-selected="false">X</button><button role="tab" data-u="facebook" aria-selected="false">Facebook</button><button role="tab" data-u="tiktok" aria-selected="false">TikTok</button><button role="tab" data-u="wykop" aria-selected="false">Wykop</button><button role="tab" data-u="klucz" aria-selected="false">Powiadomienia i konto</button></div>
+<div class="dzialy" role="tablist"><button role="tab" data-u="newsy" aria-selected="false">Newsy</button><button role="tab" data-u="x" aria-selected="false">X</button><button role="tab" data-u="facebook" aria-selected="false">Facebook</button><button role="tab" data-u="tiktok" aria-selected="false">TikTok</button><button role="tab" data-u="wykop" aria-selected="false">Wykop</button><button role="tab" data-u="archiwum" aria-selected="false">Archiwum</button><button role="tab" data-u="klucz" aria-selected="false">Powiadomienia i konto</button></div>
 <p id="info-u" class="info" role="status" hidden></p>
 <section id="p-zrodla">
 <div class="panel"><h2 id="t-dodaj"></h2>
@@ -171,10 +173,11 @@ ul{list-style:none;margin:0;padding:0}
 </form></div>
 <div><h2 id="t-lista">Dodane</h2><input class="szukaj" id="szukaj" type="search" placeholder="Szukaj źródła" aria-label="Szukaj źródła"><ul id="lista"></ul></div>
 </section>
+<section id="p-archiwum" hidden><div id="archiwum"></div></section>
 <section id="p-klucz" hidden><div id="klucz"></div></section>
 <div class="stopka-u"><span class="cichy" id="wersja"></span><button class="btn lekki" id="aktualizuj">Sprawdź aktualizację</button></div>
 </div>
 <div id="pasek" hidden><span id="ile"></span><button class="btn" id="zapisz">Zapisz zmiany</button><button class="btn lekki" id="cofnij">Cofnij</button></div>
 </dialog>
-<script src="app.js?v=40"></script>
+<script src="app.js?v=41"></script>
 </body></html>

@@ -147,12 +147,28 @@ const zLokalnych = (k, pusty) => { try { return JSON.parse(localStorage.getItem(
 const doLokalnych = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 let ulubione = zLokalnych("asz-ulubione", []), oceny = zLokalnych("asz-oceny", {}), czekajace = zLokalnych("asz-czekajace", {});
 let zegarOcen = 0, wysylam = false, probaOcen = 0;
-function serce(n) {
-  const jest = ulubione.some(u => u.l === n.l), byly = ulubione, dane = n.r ? n.p : posty[n.l] || n.p;
-  ulubione = jest ? ulubione.filter(u => u.l !== n.l) : [{ t: n.t, l: n.l, z: n.z, i: n.i, d: +n.d, k: Date.now(), ...(n.r ? { r: 1 } : {}), ...(dane ? { p: { ...dane, y: undefined } } : {}) }, ...ulubione];
-  if (!doLokalnych("asz-ulubione", ulubione)) { ulubione = byly; info("Nie udało się zapisać. Pamięć przeglądarki jest pełna albo wyłączona.", true); return; }
-  ulubCzek[n.l] = { u: jest ? null : ulubione[0], k: Date.now() }; doLokalnych("asz-ulub-czek", ulubCzek); zaplanujUlub(1000);
+// Na liście ulubionych zostaje ostatni tydzień. Starsze i opublikowane leżą w Ustawieniach, w Archiwum.
+const TYDZIEN = 7 * 864e5;
+const staryUlub = u => Date.now() - (u.k || 0) >= TYDZIEN;
+function zmienUlub(l, nowe, wpis) {
+  const byly = ulubione; ulubione = nowe;
+  if (!doLokalnych("asz-ulubione", ulubione)) { ulubione = byly; info("Nie udało się zapisać. Pamięć przeglądarki jest pełna albo wyłączona.", true); return false; }
+  ulubCzek[l] = { u: wpis, k: Date.now() }; doLokalnych("asz-ulub-czek", ulubCzek); zaplanujUlub(1000); return true;
 }
+function serce(n) {
+  const byl = ulubione.find(u => u.l === n.l), dane = n.r ? n.p : posty[n.l] || n.p;
+  if (byl?.w && !confirm("Ten wpis jest w wykonanych publikacjach. Usunąć go z ulubionych i z tego archiwum?")) return;
+  const wpis = byl ? null : { t: n.t, l: n.l, z: n.z, i: n.i, d: +n.d, k: Date.now(), ...(n.r ? { r: 1 } : {}), ...(dane ? { p: { ...dane, y: undefined } } : {}) };
+  zmienUlub(n.l, byl ? ulubione.filter(u => u.l !== n.l) : [wpis, ...ulubione], wpis);
+}
+// Ptaszek: z tego wpisu powstała publikacja („w” to chwila oznaczenia). Raporty biorą to pod uwagę przy wyborze tematów.
+function zrobione(n) {
+  const byl = ulubione.find(u => u.l === n.l); if (!byl) return false;
+  const wpis = { ...byl, w: byl.w ? undefined : Date.now() };
+  return zmienUlub(n.l, ulubione.map(u => u.l === n.l ? wpis : u), wpis);
+}
+let zegarInfo = 0;
+function mignij(t) { info(t); clearTimeout(zegarInfo); zegarInfo = setTimeout(() => { if ($("info").textContent === t) info(""); }, 4000); }
 // Ulubione leżą w prywatnym repozytorium. Zmiany czekają w „asz-ulub-czek”, aż uda się je wysłać; przy pierwszym użyciu trafia tam wszystko z tego urządzenia.
 let ulubCzek = zLokalnych("asz-ulub-czek", null), zegarUlub = 0, wysylamUlub = false, probaUlub = 0;
 if (!ulubCzek) { ulubCzek = Object.fromEntries(ulubione.map(u => [u.l, { u, k: u.k || 0 }])); doLokalnych("asz-ulub-czek", ulubCzek); }
@@ -163,7 +179,7 @@ async function pobierzUlub() {
 }
 function nalozUlub(lista) {
   const m = new Map(lista.map(u => [u.l, u])); for (const [l, v] of Object.entries(ulubCzek)) if (v.u) m.set(l, v.u); else m.delete(l);
-  return [...m.values()].sort((a, b) => (b.k || 0) - (a.k || 0)).slice(0, 1000);
+  return [...m.values()].sort((a, b) => (b.k || 0) - (a.k || 0)).slice(0, 1000).map(u => u.p && !u.r && staryUlub(u) ? { ...u, p: undefined } : u);
 }
 function przyjmijUlub(lista) {
   const nowe = nalozUlub(lista); if (JSON.stringify(nowe) === JSON.stringify(ulubione)) return;
@@ -226,19 +242,27 @@ async function wczytajOceny() {
 const IKONY = {
   serce: "M12 20.5S3.5 15.6 3.5 9.4A4.7 4.7 0 0 1 12 6.7a4.7 4.7 0 0 1 8.5 2.7c0 6.2-8.5 11.1-8.5 11.1z",
   gora: "M7 10.5v10H3.8v-10zM7 10.5 11.2 3a2.4 2.4 0 0 1 2.4 2.8l-.6 3.2h5.3a2 2 0 0 1 2 2.4l-1.4 7.3a2 2 0 0 1-2 1.8H7",
-  dol: "M7 13.5v-10H3.8v10zM7 13.5 11.2 21a2.4 2.4 0 0 0 2.4-2.8L13 15h5.3a2 2 0 0 0 2-2.4l-1.4-7.3a2 2 0 0 0-2-1.8H7" };
+  dol: "M7 13.5v-10H3.8v10zM7 13.5 11.2 21a2.4 2.4 0 0 0 2.4-2.8L13 15h5.3a2 2 0 0 0 2-2.4l-1.4-7.3a2 2 0 0 0-2-1.8H7",
+  zrobione: "M5 12.5l4.5 4.5L19 7.5" };
 function guzik(ikona, nazwa, wcisniety, klik) {
-  const b = el("button", { type: "button", className: "reakcja", title: nazwa, onclick: klik }), s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  const b = el("button", { type: "button", className: ikona === "zrobione" ? "reakcja zrobione" : "reakcja", title: nazwa, onclick: klik }), s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path");
   s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", IKONY[ikona]); s.append(p); b.append(s);
   b.setAttribute("aria-label", nazwa); b.setAttribute("aria-pressed", wcisniety); return b;
 }
 function reakcje(n) {
   const r = el("div", { className: "reakcje" });
+  const poZmianie = fokus => {
+    if (r.closest("#archiwum")) { rysujArchiwum(); rysujNewsy(); if (dzial === "extra") rysujExtra(); }
+    else if (dzial === "ulubione") rysujNewsy();
+    else rysuj1(fokus);
+  };
   const rysuj1 = fokus => {
-    const o = oceny[n.l]?.o;
-    r.replaceChildren(guzik("serce", "Ulubione", ulubione.some(u => u.l === n.l), () => { serce(n); dzial === "ulubione" ? rysujNewsy() : rysuj1(0); }),
-      guzik("gora", "Pasuje mi, więcej takich", o === 1, () => { ocen(n, 1); rysuj1(1); }), guzik("dol", "Nie pasuje mi, mniej takich", o === -1, () => { ocen(n, -1); rysuj1(2); }));
-    if (fokus !== undefined) r.children[fokus].focus({ preventScroll: true });
+    const o = oceny[n.l]?.o, u = ulubione.find(x => x.l === n.l);
+    r.replaceChildren(guzik("serce", "Ulubione", !!u, () => { serce(n); poZmianie(0); }),
+      guzik("gora", "Pasuje mi, więcej takich", o === 1, () => { ocen(n, 1); rysuj1(1); }), guzik("dol", "Nie pasuje mi, mniej takich", o === -1, () => { ocen(n, -1); rysuj1(2); }),
+      ...(u ? [guzik("zrobione", u.w ? "Opublikowane, stuknij, żeby cofnąć" : "Oznacz jako opublikowane", !!u.w, () => {
+        const bylo = !!u.w; if (!zrobione(n)) return; poZmianie(3); if (!bylo && dzial === "ulubione") mignij("Przeniesione do wykonanych: Ustawienia, Archiwum."); })] : []));
+    if (fokus !== undefined) r.children[fokus]?.focus({ preventScroll: true });
   };
   rysuj1(); return r;
 }
@@ -250,7 +274,7 @@ const DZIALY = {
   facebook: "Nie ma postów z Facebooka z ostatniej doby. Strony dodasz w ustawieniach.",
   tiktok: "Nie ma filmów z TikToka z ostatniej doby. Profile dodasz w ustawieniach.",
   wykop: "Nie ma wpisów z Wykopu z ostatniej doby. Sprawdź jego stan w ustawieniach.",
-  ulubione: "Nie masz jeszcze ulubionych. Stuknij serduszko przy wpisie, a trafi tutaj i nie zniknie po dobie." };
+  ulubione: "Nic z ostatnich 7 dni. Stuknij serduszko przy wpisie, a trafi tutaj na tydzień. Starsze i opublikowane są w Ustawieniach, w Archiwum." };
 const NAZWY = { wszystko: "Wszystko", newsy: "Newsy", x: "X", facebook: "Facebook", tiktok: "TikTok", wykop: "Wykop", ulubione: "Ulubione" };
 let dzial = "wszystko", widziane = {}, progi = {};
 try { widziane = JSON.parse(localStorage.getItem("radar-widziane")) || {}; } catch {}
@@ -417,7 +441,7 @@ function znakDzialu(d) {
 const WIDOKI = { facebook: postFb, x: postX, tiktok: postTt, wykop: postWykop, newsy: postRss };
 function rysujNewsy() {
   const wszystko = dzial === "wszystko";
-  const mapa = new Map([...new Set(newsy.map(n => n.z))].map(z => [z, dzialZrodla(z)])), ulub = dzial === "ulubione", wDziale = ulub ? ulubione.map(u => ({ ...u, d: new Date(u.d) })) : wszystko ? newsy : newsy.filter(n => mapa.get(n.z) === dzial);
+  const mapa = new Map([...new Set(newsy.map(n => n.z))].map(z => [z, dzialZrodla(z)])), ulub = dzial === "ulubione", wDziale = ulub ? ulubione.filter(u => !u.w && !staryUlub(u)).map(u => ({ ...u, d: new Date(u.d) })) : wszystko ? newsy : newsy.filter(n => mapa.get(n.z) === dzial);
   const ile = {}, naj = {};
   for (const n of newsy) { const d = mapa.get(n.z), t = +n.d || 0; naj[d] = Math.max(naj[d] || 0, t); if (d !== dzial && t > (widziane[d] ?? Infinity)) ile[d] = (ile[d] || 0) + 1; naj.wszystko = Math.max(naj.wszystko || 0, t); if (!wszystko && t > (widziane.wszystko ?? Infinity)) ile.wszystko = (ile.wszystko || 0) + 1; }
   // Pierwsze otwarcie: wszystko, co już jest, uznajemy za widziane. Otwarta zakładka też jest widziana.
@@ -627,12 +651,22 @@ function pokaz(p) {
   const juz = dzial === p;
   if (!juz) progi = { ...widziane }; dzial = p; ilePokaz = 100; $("szukaj-n").value = ""; szukanie(false); $("z-newsow").value = ""; rysujNewsy(); if (p === "extra") rysujExtra(); scrollTo(0, 0);
 }
+function rysujArchiwum() {
+  const dzien = t => new Date(t).toLocaleDateString("pl-PL", { day: "numeric", month: "long", year: "numeric" });
+  const blok = (tytul, lista, kiedy, pusto) => el("div", { className: "panel" }, el("h2", { textContent: `${tytul} (${lista.length})` }),
+    lista.length ? el("ul", {}, ...lista.map(u => el("li", {}, odnosnik(u.l, u.t, ""), el("div", { className: "cichy", textContent: [u.z, kiedy(u)].filter(Boolean).join(", ") }), reakcje({ ...u, d: new Date(u.d) }))))
+      : el("p", { className: "pomoc", textContent: pusto }));
+  $("archiwum").replaceChildren(
+    blok("Wykonane publikacje", ulubione.filter(u => u.w).sort((a, b) => b.w - a.w), u => `opublikowane ${dzien(u.w)}`, "Stuknij ptaszek przy polubionym wpisie, z którego powstała publikacja, a trafi tutaj."),
+    blok("Starsze polubienia", ulubione.filter(u => !u.w && staryUlub(u)), u => `polubione ${dzien(u.k)}`, "Tu trafiają polubienia sprzed co najmniej 7 dni."));
+}
 function ustawienia(u) {
   if (!$("panel").open) { info(""); $("panel").showModal(); }
-  const konto = u === "klucz"; if (!konto) sekcja = u in SEKCJE ? u : "newsy";
-  document.querySelectorAll(".dzialy button").forEach(b => b.setAttribute("aria-selected", b.dataset.u === (konto ? u : sekcja)));
-  $("p-zrodla").hidden = konto; $("p-klucz").hidden = !konto; $("info-u").hidden = true;
+  const konto = u === "klucz", archiwum = u === "archiwum", inne = konto || archiwum; if (!inne) sekcja = u in SEKCJE ? u : "newsy";
+  document.querySelectorAll(".dzialy button").forEach(b => b.setAttribute("aria-selected", b.dataset.u === (inne ? u : sekcja)));
+  $("p-zrodla").hidden = inne; $("p-klucz").hidden = !konto; $("p-archiwum").hidden = !archiwum; $("info-u").hidden = true;
   if (konto) return polaczenie();
+  if (archiwum) return rysujArchiwum();
   const { tytul, typy } = SEKCJE[sekcja], k = Object.keys(typy);
   $("t-dodaj").textContent = tytul; $("typ").replaceChildren(...k.map(x => new Option(typy[x][0], x))); $("wiersz-typ").hidden = k.length < 2;
   $("adres").value = $("nazwa").value = $("szukaj").value = ""; $("typ").onchange(); rysuj();
